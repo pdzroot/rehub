@@ -321,6 +321,23 @@ window.tryPlay = async (url, title) => {
 };
 
 loadSources();
+
+// Support Telegram Mini App deep links: /?q=keyword or /?play=https://...
+(function handleLaunchParams() {
+  const params = new URLSearchParams(window.location.search);
+  const q = params.get("q");
+  const playUrl = params.get("play");
+  if (q || playUrl) {
+    const testerTab = document.querySelector('.tab[data-tab="tester"]');
+    if (testerTab) testerTab.click();
+    if (q) {
+      $("searchQ").value = q;
+      $("searchBtn").click();
+    } else if (playUrl) {
+      window.tryPlay(playUrl, "Video");
+    }
+  }
+})();
 </script>
 </body>
 </html>
