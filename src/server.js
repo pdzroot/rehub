@@ -199,6 +199,12 @@ app.get("/api/source/:id/inspect", async (req, res) => {
   }
 });
 
+// Fallback for any non-API route so Telegram Mini App never shows "Not Found"
+app.get("*", (req, res, next) => {
+  if (req.path.startsWith("/api/")) return next();
+  res.sendFile(path.join(__dirname, "../public/index.html"));
+});
+
 const port = Number(process.env.PORT || 3000);
 app.listen(port, () => {
   console.log(`Video Source Hub running on port ${port} (storage: github-file)`);
