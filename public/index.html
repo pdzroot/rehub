@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ReHub — Videos &amp; Reels</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0a0b10;color:#f1f5f9;font:14px system-ui,-apple-system,sans-serif;padding-bottom:76px;min-height:100vh}
@@ -294,6 +295,22 @@ function renderUpNext(currentUrl) {
   });
 }
 
+function mountStream(container, url, { loop = false, cover = false } = {}) {
+  const isHls = /\.m3u8(\?|$)/i.test(url);
+  const style = cover
+    ? "width:100%;height:100%;object-fit:cover;background:#000"
+    : "width:100%;height:100%;border:0;display:block;background:#000";
+  container.innerHTML = `<video controls autoplay playsinline ${loop ? "loop" : ""} style="${style}"></video>`;
+  const video = container.querySelector("video");
+  if (isHls && window.Hls && window.Hls.isSupported()) {
+    const hls = new window.Hls({ enableWorker: true });
+    hls.loadSource(url);
+    hls.attachMedia(video);
+  } else {
+    video.src = url;
+  }
+}
+
 // YouTube-style Watch Player (with Up Next list below)
 window.openPlayer = async (url, title, poster = "", pushHist = true) => {
   addHistory({ url, title, poster });
@@ -311,7 +328,7 @@ window.openPlayer = async (url, title, poster = "", pushHist = true) => {
     const srcs = Array.isArray(d.sources) ? d.sources : [];
     const best = srcs.find(s => !s.isPreview) || srcs[0];
     if (best?.url) {
-      $("pmFrame").innerHTML = `<video src="${esc(best.url)}" controls autoplay playsinline></video>`;
+      mountStream($("pmFrame"), best.url);
     } else if (d.embedUrl) {
       $("pmFrame").innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>`;
     } else {
@@ -384,7 +401,7 @@ function renderFeeds(items) {
         const srcs = Array.isArray(d.sources) ? d.sources : [];
         const best = srcs.find(s => !s.isPreview) || srcs[0];
         if (best?.url) {
-          stage.innerHTML = `<video src="${esc(best.url)}" controls autoplay playsinline loop style="width:100%;height:100%;object-fit:cover;background:#000"></video>`;
+          mountStream(stage, best.url, { loop: true, cover: true });
         } else if (d.embedUrl) {
           stage.innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
         } else {
