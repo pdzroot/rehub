@@ -23,7 +23,7 @@ https://another-site.in
 | --- | --- |
 | `PORT` | Server port (default: `3000`) |
 | `BOT_TOKEN` | Telegram bot token from `@BotFather` |
-| `WEB_APP_URL` | Your deployed HTTPS URL (e.g. `https://rehub.up.railway.app`) |
+| `WEB_APP_URL` | Your deployed HTTPS URL (e.g. `https://your-domain.example.com`) |
 | `REQUEST_TIMEOUT_MS` | Upstream fetch timeout in ms (default: `12000`) |
 
 ### 3. API Endpoints
