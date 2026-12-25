@@ -42,15 +42,17 @@ body{margin:0;background:#0a0b10;color:#f1f5f9;font:14px system-ui,-apple-system
 .ni-body{padding:10px 12px}
 .ni-title{font-size:14px;font-weight:700;line-height:1.35;color:#f1f5f9;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
-/* YouTube-style Home Feed */
-.yt-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
-.yt-card{background:#12151e;border:1px solid rgba(255,255,255,.06);border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .15s,border-color .15s}
-.yt-card:hover{transform:translateY(-2px);border-color:#7c4dff}
-.yt-thumb{position:relative;width:100%;aspect-ratio:16/9;background:linear-gradient(135deg,#1e1b4b,#0f172a);display:flex;align-items:center;justify-content:center;overflow:hidden;color:#a78bfa;font-size:34px}
+/* Compact Multi-Site Video Grid */
+.yt-feed{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:640px){.yt-feed{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}
+@media (min-width:900px){.yt-feed{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
+.yt-card{background:#11131a;border:1px solid rgba(255,255,255,.06);border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .15s}
+.yt-card:hover{border-color:#7c4dff}
+.yt-thumb{position:relative;width:100%;aspect-ratio:16/10;background:#1a1d28;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#a78bfa;font-size:24px}
 .yt-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.yt-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);color:#fff;font-size:30px}
-.yt-info{padding:10px 12px}
-.yt-title{font-weight:700;font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.yt-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.18);color:#fff;font-size:22px}
+.yt-info{padding:7px 8px}
+.yt-title{font-weight:600;font-size:12px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .yt-meta{margin-top:6px;display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:12px}
 .pill{background:#1f2536;color:#cbd5e1;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
 
