@@ -238,19 +238,23 @@ $("searchBtn").onclick = async () => {
 window.tryPlay = async (url, title) => {
   $("playerArea").style.display = "block";
   $("playerMeta").textContent = "Checking playable video for: " + title;
-  $("playerWrap").innerHTML = "<div style='display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1'>Extracting stream...</div>";
+  $("playerWrap").innerHTML = "<div style='display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1'>Extracting full stream...</div>";
   try {
     const r = await fetch("/api/play?url=" + encodeURIComponent(url));
     const d = await r.json();
-    if (d.sources?.length) {
-      $("playerMeta").textContent = "Playing direct video: " + title;
-      $("playerWrap").innerHTML = `<video src="${esc(d.sources[0].url)}" controls autoplay playsinline></video>`;
-    } else if (d.embedUrl) {
+    const sources = Array.isArray(d.sources) ? d.sources : [];
+    const embeds = Array.isArray(d.embeds) ? d.embeds : [];
+    const bestSource = sources.find(s => !s.isPreview) || sources[0];
+    if (bestSource?.url) {
+      $("playerMeta").textContent = "Playing: " + title + (bestSource.isM3U8 ? " (HLS)" : " (MP4)");
+      $("playerWrap").innerHTML = `<video src="${esc(bestSource.url)}" controls autoplay playsinline></video>`;
+    } else if (d.embedUrl || embeds[0]?.url) {
+      const eUrl = d.embedUrl || embeds[0].url;
       $("playerMeta").textContent = "Playing embed: " + title;
-      $("playerWrap").innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
+      $("playerWrap").innerHTML = `<iframe src="${esc(eUrl)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
     } else {
-      $("playerMeta").textContent = "No direct video/embed found on this page";
-      $("playerWrap").innerHTML = `<div style='display:flex;align-items:center;justify-content:center;height:100%;color:#fb7185;padding:16px;text-align:center'>No direct .m3u8/.mp4 or iframe embed detected. Open original page: ${esc(url)}</div>`;
+      $("playerMeta").textContent = "No direct stream found — try opening original page";
+      $("playerWrap").innerHTML = `<div style='display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;color:#e2e8f0;padding:16px;text-align:center'><div>This website uses a protected player. Open it directly:</div><a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="background:#7c4dff;color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:700">Open Original Page ↗</a></div>`;
     }
   } catch (e) {
     $("playerWrap").textContent = "Play error: " + e.message;
