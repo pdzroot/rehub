@@ -343,10 +343,10 @@ window.openPlayer = async (url, title, poster = "", pushHist = true) => {
     } else if (d.embedUrl) {
       $("pmFrame").innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>`;
     } else {
-      $("pmFrame").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>`;
+      $("pmFrame").innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#0a0b10;color:#e2e8f0;padding:16px;text-align:center"><div>Direct stream is not available for this video.</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ Open Player</a></div>`;
     }
   } catch {
-    $("pmFrame").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>`;
+    $("pmFrame").innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#0a0b10;color:#e2e8f0;padding:16px;text-align:center"><div>Could not load stream inside player.</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ Open Player</a></div>`;
   }
 };
 $("pmClose").onclick = () => {
@@ -416,10 +416,10 @@ function renderFeeds(items) {
         } else if (d.embedUrl) {
           stage.innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
         } else {
-          stage.innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+          stage.innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#0a0b10;color:#e2e8f0;padding:16px;text-align:center"><div>Direct stream is not available for this reel.</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ Open Player</a></div>`;
         }
       } catch {
-        stage.innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+        stage.innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#0a0b10;color:#e2e8f0;padding:16px;text-align:center"><div>Could not load stream.</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ Open Player</a></div>`;
       }
     };
   });
