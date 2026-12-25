@@ -122,9 +122,8 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
         <div class="tg-sub" id="tgId">ID: —</div>
       </div>
     </div>
-    <div class="stats-row">
+    <div class="stats-row" style="grid-template-columns:repeat(2,1fr)">
       <div class="stat-box"><b id="statVideos">0</b><small>Videos</small></div>
-      <div class="stat-box"><b id="statSources">0</b><small>Sources</small></div>
       <div class="stat-box"><b id="statHistory">0</b><small>History</small></div>
     </div>
   </div>
@@ -135,21 +134,6 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
       <button class="btn sec" id="clearHistBtn">Clear</button>
     </div>
     <div id="histRow" class="hist-row"></div>
-  </div>
-
-  <div class="card">
-    <b>Saved Sources (<span id="srcCount">0</span>)</b>
-    <div id="srcList" style="margin-top:8px;color:#94a3b8;font-size:12px">Loading...</div>
-    <textarea id="domains" placeholder="Add more website links (one per line)..."></textarea>
-    <button class="btn" id="addSrcBtn" style="margin-top:8px">+ Save Links</button>
-    <div id="addMsg" style="margin-top:6px;font-size:12px;color:#34d399"></div>
-  </div>
-
-  <div class="card">
-    <b>API Endpoints</b>
-    <p style="color:#94a3b8;font-size:12px;margin:6px 0">Videos: <code id="apiVideos"></code></p>
-    <p style="color:#94a3b8;font-size:12px;margin:6px 0">Search: <code id="apiSearch"></code></p>
-    <p style="color:#94a3b8;font-size:12px;margin:6px 0">Play: <code id="apiPlay"></code></p>
   </div>
 </section>
 
@@ -185,13 +169,8 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
 
 <script>
 const $ = id => document.getElementById(id);
-const origin = window.location.origin;
 const HIST_KEY = "rehub_history_v1";
 let allVideos = [];
-
-$("apiVideos").textContent = `${origin}/api/videos`;
-$("apiSearch").textContent = `${origin}/api/search?q=KEYWORD`;
-$("apiPlay").textContent = `${origin}/api/play?url=URL`;
 
 function esc(s) {
   return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -250,7 +229,7 @@ function switchTab(t, push = true) {
   if (btn) btn.classList.add("active");
   const view = $("view-" + t);
   if (view) view.classList.add("active");
-  if (t === "profile") { renderHistory(); loadSources(); }
+  if (t === "profile") { renderHistory(); }
   if (push && location.hash !== "#" + t) {
     history.pushState({ tab: t }, "", "#" + t);
   }
@@ -350,7 +329,7 @@ function renderFeeds(items) {
   $("homeFeed").innerHTML = items.map(it => `
     <div class="yt-card" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">
       <div class="yt-thumb">
-        ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy">` : `<span>🎬</span>`}
+        ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy" onerror="this.remove()">` : `<span>🎬</span>`}
         <div class="yt-play">▶</div>
       </div>
       <div class="yt-info">
@@ -361,20 +340,51 @@ function renderFeeds(items) {
     el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
   });
 
-  $("reelsFeed").innerHTML = items.slice(0, 30).map(it => `
-    <div class="reel-item">
-      ${it.poster ? `<img class="reel-bg" src="${esc(it.poster)}" alt="" loading="lazy">` : ""}
+  $("reelsFeed").innerHTML = items.slice(0, 30).map((it, idx) => `
+    <div class="reel-item" id="reel-${idx}">
+      ${it.poster ? `<img class="reel-bg" src="${esc(it.poster)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
       <div class="reel-grad"></div>
-      <button class="reel-center-play" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">▶</button>
+      <div class="reel-stage" id="reel-stage-${idx}" style="position:absolute;inset:0;z-index:1;display:none"></div>
+      <button class="reel-center-play" data-idx="${idx}" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">▶</button>
       <div class="reel-info">
         <div class="reel-title">${esc(it.title)}</div>
         <div class="reel-actions">
-          <button class="btn" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">Watch Full</button>
+          <button class="btn" data-idx="${idx}" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">Play Reel</button>
         </div>
       </div>
     </div>`).join("");
   $("reelsFeed").querySelectorAll("button[data-url]").forEach(btn => {
-    btn.onclick = () => openPlayer(btn.dataset.url, btn.dataset.title, btn.dataset.poster);
+    btn.onclick = async () => {
+      const idx = btn.dataset.idx;
+      const url = btn.dataset.url;
+      const title = btn.dataset.title;
+      const poster = btn.dataset.poster;
+      const stage = $("reel-stage-" + idx);
+      if (!stage) return;
+      // Pause/clear any other open reel stages
+      document.querySelectorAll(".reel-stage").forEach(el => { el.style.display = "none"; el.innerHTML = ""; });
+      document.querySelectorAll(".reel-center-play").forEach(el => { el.style.display = "flex"; });
+      stage.style.display = "block";
+      stage.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;color:#fff">Loading...</div>`;
+      const centerBtn = document.querySelector(`.reel-center-play[data-idx="${idx}"]`);
+      if (centerBtn) centerBtn.style.display = "none";
+      addHistory({ url, title, poster });
+      try {
+        const r = await fetch("/api/play?url=" + encodeURIComponent(url));
+        const d = await r.json();
+        const srcs = Array.isArray(d.sources) ? d.sources : [];
+        const best = srcs.find(s => !s.isPreview) || srcs[0];
+        if (best?.url) {
+          stage.innerHTML = `<video src="${esc(best.url)}" controls autoplay playsinline loop style="width:100%;height:100%;object-fit:cover;background:#000"></video>`;
+        } else if (d.embedUrl) {
+          stage.innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+        } else {
+          stage.innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+        }
+      } catch {
+        stage.innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+      }
+    };
   });
 }
 
@@ -398,41 +408,7 @@ $("searchForm").onsubmit = e => {
   loadVideos(q);
 };
 
-async function loadSources() {
-  try {
-    const r = await fetch("/api/sources");
-    const d = await r.json();
-    const list = d.sources || [];
-    $("statSources").textContent = list.length;
-    $("srcCount").textContent = list.length;
-    $("srcList").innerHTML = list.length
-      ? list.map(s => `<span class="pill" style="margin:2px">${esc(s.domain)}</span>`).join(" ")
-      : "No sources configured yet.";
-  } catch {}
-}
-
-$("addSrcBtn").onclick = async () => {
-  const val = $("domains").value.trim();
-  if (!val) return;
-  $("addMsg").textContent = "Saving...";
-  try {
-    const r = await fetch("/api/sources/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ domains: val }),
-    });
-    const d = await r.json();
-    $("addMsg").textContent = `Added: ${d.addedCount || 0}, Skipped: ${d.skippedCount || 0}`;
-    $("domains").value = "";
-    loadSources();
-    loadVideos();
-  } catch (e) {
-    $("addMsg").textContent = e.message;
-  }
-};
-
 renderHistory();
-loadSources();
 
 (function handleLaunch() {
   const p = new URLSearchParams(window.location.search);
