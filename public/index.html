@@ -2,41 +2,248 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Video Source Hub — Admin</title>
+<title>ReHub — Video Source API Hub</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#10131b;color:#eef2ff;font:16px system-ui,sans-serif}
-main{max-width:850px;margin:32px auto;padding:20px}.panel{background:#1b2130;border:1px solid #30394c;border-radius:16px;padding:22px;margin:16px 0}
-h1{margin:0 0 8px}p{color:#aeb9cc;line-height:1.5}label{display:block;margin:14px 0 8px;font-weight:600}
-input,textarea{width:100%;background:#0f1521;color:white;border:1px solid #46516a;border-radius:10px;padding:12px;font:inherit}
-textarea{min-height:180px;resize:vertical}button{background:#6d5dfc;color:white;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer;margin-top:12px}
-button.secondary{background:#39445b}button.danger{background:#b8324b}.row{display:flex;gap:10px;flex-wrap:wrap}.item{padding:12px 0;border-bottom:1px solid #30394c;display:flex;justify-content:space-between;gap:12px;align-items:center}.item small{color:#aeb9cc;display:block;overflow-wrap:anywhere}.status{white-space:pre-wrap;background:#0d111a;border-radius:10px;padding:12px;margin-top:12px;color:#b8f5d0}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at top,#1c1633,#0d1018 55%);color:#eef2ff;font:15px system-ui,-apple-system,sans-serif;min-height:100vh}
+main{max-width:920px;margin:0 auto;padding:24px 16px 60px}
+header{margin-bottom:18px}
+h1{margin:0 0 6px;font-size:28px;background:linear-gradient(90deg,#fff,#b388ff,#38bdf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+p{color:#a8b3c9;margin:0;line-height:1.5}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+.tab{background:#192030;color:#c7d2fe;border:1px solid #2e3850;border-radius:12px;padding:10px 16px;font-weight:700;cursor:pointer}
+.tab.active{background:linear-gradient(90deg,#7c4dff,#e040fb);color:#fff;border-color:transparent}
+.panel{background:rgba(24,30,45,.82);backdrop-filter:blur(12px);border:1px solid #2f3a52;border-radius:16px;padding:20px;margin-bottom:16px;display:none}
+.panel.active{display:block}
+label{display:block;margin:10px 0 6px;font-weight:600;color:#dbe4ff;font-size:13px}
+input,textarea{width:100%;background:#0e1420;color:#fff;border:1px solid #3f4b66;border-radius:10px;padding:11px 12px;font:inherit}
+textarea{min-height:140px;resize:vertical}
+button{background:#7c4dff;color:#fff;border:0;border-radius:10px;padding:10px 15px;font-weight:700;cursor:pointer;font-size:13px}
+button.secondary{background:#334155}
+button.ok{background:#059669}
+button.danger{background:#be123c}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.item{padding:14px 0;border-bottom:1px solid #2d374c;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.item:last-child{border-bottom:0}
+.item small{color:#94a3b8;display:block;overflow-wrap:anywhere;margin-top:2px}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;margin-right:6px;margin-top:4px;background:#1e293b;color:#cbd5e1}
+.badge.green{background:rgba(16,185,129,.2);color:#34d399}
+.badge.red{background:rgba(244,63,94,.2);color:#fb7185}
+.status{white-space:pre-wrap;background:#0b1019;border:1px solid #273248;border-radius:10px;padding:12px;margin-top:12px;color:#b8f5d0;font-size:12px;max-height:260px;overflow:auto}
+.result-card{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;background:#101725;border:1px solid #2b354b;border-radius:10px;margin-top:8px;flex-wrap:wrap}
+.player-wrap{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;border:1px solid #3f4b66;margin-top:12px}
+.player-wrap video,.player-wrap iframe{width:100%;height:100%;border:0;display:block}
+code{background:#0b1019;padding:3px 7px;border-radius:6px;color:#d8b4fe;font-size:12px;word-break:break-all}
 </style>
 </head>
-<body><main>
-<h1>Video Source Hub</h1>
-<p>Add unlimited website domains in a single box, one domain per line. This panel stores source URLs in the backend. It does not guarantee that each site's video can be extracted automatically.</p>
-<div class="panel">
-<label for="key">Admin key (ADMIN_KEY from hosting environment)</label>
-<input id="key" type="password" placeholder="Your secret admin key">
-<label for="domains">Website domains / URLs — one per line</label>
-<textarea id="domains" placeholder="shagn.com&#10;example.com&#10;example.in&#10;example.net"></textarea>
-<div class="row"><button id="add">Add all websites</button><button class="secondary" id="refresh">Refresh list</button></div>
-<div id="status" class="status">Ready.</div>
-</div>
-<div class="panel"><h2>Saved sources</h2><div id="list">Loading…</div></div>
-<div class="panel"><h2>API usage</h2>
-<p><code>GET /api/sources</code> — source list</p>
-<p><code>GET /api/search?q=Naruto</code> — basic matching links from source homepages</p>
-<p><code>GET /api/source/SOURCE_ID/inspect</code> — inspect one configured homepage</p>
-<p>Website-specific search and video extraction requires custom adapters. Only use sources you are authorized to access.</p></div>
+<body>
+<main>
+  <header>
+    <h1>ReHub · Video Source API</h1>
+    <p>Save website links without any admin key, test if Search &amp; Play work, and use this site's URL as an API in your app or website.</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="sources">Saved Sources</button>
+    <button class="tab" data-tab="add">+ Add Links</button>
+    <button class="tab" data-tab="tester">Search &amp; Play Tester</button>
+  </div>
+
+  <!-- TAB 1: Saved Sources -->
+  <section id="tab-sources" class="panel active">
+    <div class="row" style="margin-top:0;justify-content:space-between">
+      <h2 style="margin:0;font-size:18px">Saved Websites</h2>
+      <button class="secondary" id="refreshBtn">Refresh</button>
+    </div>
+    <label for="testQuery">Test Search Keyword (used when clicking Test)</label>
+    <input id="testQuery" value="naruto" placeholder="e.g. naruto, one piece">
+    <div id="list" style="margin-top:12px">Loading…</div>
+    <div id="testOut" class="status" style="display:none"></div>
+  </section>
+
+  <!-- TAB 2: Add Links -->
+  <section id="tab-add" class="panel">
+    <h2 style="margin:0 0 6px;font-size:18px">Add Website Links</h2>
+    <p>Paste one domain or URL per line. No admin key required.</p>
+    <label for="domains">Website URLs / Domains</label>
+    <textarea id="domains" placeholder="example.com&#10;https://another-site.in"></textarea>
+    <div class="row">
+      <button id="addBtn">Save All Websites</button>
+    </div>
+    <div id="addStatus" class="status">Ready.</div>
+  </section>
+
+  <!-- TAB 3: Search & Play Tester + API Usage -->
+  <section id="tab-tester" class="panel">
+    <h2 style="margin:0 0 6px;font-size:18px">Search &amp; Play Tester</h2>
+    <div class="row">
+      <input id="searchQ" placeholder="Search across all saved websites (e.g. Naruto)" style="flex:1;min-width:200px">
+      <button id="searchBtn">Search</button>
+    </div>
+    <div id="searchResults"></div>
+
+    <div id="playerArea" style="display:none;margin-top:14px">
+      <div id="playerMeta" style="font-weight:700;margin-bottom:6px"></div>
+      <div class="player-wrap" id="playerWrap"></div>
+    </div>
+
+    <hr style="border:0;border-top:1px solid #2f3a52;margin:20px 0">
+    <h3 style="margin:0 0 8px;font-size:15px">Use This Hub as API</h3>
+    <p style="margin-bottom:6px">List sources: <code id="apiSources"></code></p>
+    <p style="margin-bottom:6px">Search videos: <code id="apiSearch"></code></p>
+    <p style="margin-bottom:6px">Extract playable video: <code id="apiPlay"></code></p>
+    <p>Test a source: <code id="apiTest"></code></p>
+  </section>
 </main>
+
 <script>
-const $=id=>document.getElementById(id);
-function key(){return $("key").value}
-async function load(){try{const r=await fetch("/api/sources"),d=await r.json();$("list").innerHTML=d.sources.map(s=>`<div class="item"><div><b>${escapeHtml(s.domain)}</b><small>${escapeHtml(s.baseUrl)} · ${s.enabled?"Enabled":"Disabled"}</small></div><button class="danger" onclick="removeSource('${s.id}')">Delete</button></div>`).join("")||"No websites added yet."}catch(e){$("list").textContent="Could not load source list: "+e.message}}
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-$("add").onclick=async()=>{try{const r=await fetch("/api/admin/sources/bulk",{method:"POST",headers:{"Content-Type":"application/json","x-admin-key":key()},body:JSON.stringify({domains:$("domains").value})});const d=await r.json();$("status").textContent=JSON.stringify(d,null,2);if(r.ok){$("domains").value="";load()}}catch(e){$("status").textContent=e.message}};
-$("refresh").onclick=load;
-window.removeSource=async id=>{if(!confirm("Delete this source?"))return;const r=await fetch("/api/admin/sources/"+id,{method:"DELETE",headers:{"x-admin-key":key()}});$("status").textContent=JSON.stringify(await r.json(),null,2);load()};
-load();
-</script></body></html>
+const $ = id => document.getElementById(id);
+const origin = window.location.origin;
+$("apiSources").textContent = `GET ${origin}/api/sources`;
+$("apiSearch").textContent = `GET ${origin}/api/search?q=naruto`;
+$("apiPlay").textContent = `GET ${origin}/api/play?url=https://example.com/episode-1`;
+$("apiTest").textContent = `GET ${origin}/api/source/SOURCE_ID/test?q=naruto`;
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    $("tab-" + btn.dataset.tab).classList.add("active");
+  };
+});
+
+async function loadSources() {
+  try {
+    const r = await fetch("/api/sources");
+    const d = await r.json();
+    if (!d.sources?.length) {
+      $("list").innerHTML = "<p>No websites added yet. Open <b>+ Add Links</b> tab to add one.</p>";
+      return;
+    }
+    $("list").innerHTML = d.sources.map(s => `
+      <div class="item">
+        <div>
+          <b>${esc(s.domain)}</b>
+          <small>${esc(s.baseUrl)} · ${s.enabled ? "Enabled" : "Disabled"}</small>
+          <div id="badge-${esc(s.id)}"></div>
+        </div>
+        <div class="row" style="margin:0">
+          <button class="ok" onclick="testOne('${esc(s.id)}')">Test Search &amp; Play</button>
+          <button class="secondary" onclick="toggleSource('${esc(s.id)}', ${!s.enabled})">${s.enabled ? "Disable" : "Enable"}</button>
+          <button class="danger" onclick="removeSource('${esc(s.id)}')">Delete</button>
+        </div>
+      </div>`).join("");
+  } catch (e) {
+    $("list").textContent = "Could not load sources: " + e.message;
+  }
+}
+
+$("refreshBtn").onclick = loadSources;
+
+$("addBtn").onclick = async () => {
+  $("addStatus").textContent = "Saving...";
+  try {
+    const r = await fetch("/api/sources/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domains: $("domains").value }),
+    });
+    const d = await r.json();
+    $("addStatus").textContent = JSON.stringify(d, null, 2);
+    if (r.ok) { $("domains").value = ""; loadSources(); }
+  } catch (e) {
+    $("addStatus").textContent = e.message;
+  }
+};
+
+window.toggleSource = async (id, enabled) => {
+  await fetch("/api/sources/" + encodeURIComponent(id), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  loadSources();
+};
+
+window.removeSource = async id => {
+  if (!confirm("Delete this website?")) return;
+  await fetch("/api/sources/" + encodeURIComponent(id), { method: "DELETE" });
+  loadSources();
+};
+
+window.testOne = async id => {
+  const q = $("testQuery").value.trim() || "naruto";
+  const badgeBox = $("badge-" + id);
+  const out = $("testOut");
+  badgeBox.innerHTML = `<span class="badge">Testing...</span>`;
+  out.style.display = "block";
+  out.textContent = "Testing search & playability...";
+  try {
+    const r = await fetch(`/api/source/${encodeURIComponent(id)}/test?q=${encodeURIComponent(q)}`);
+    const d = await r.json();
+    badgeBox.innerHTML =
+      `<span class="badge ${d.online ? "green" : "red"}">${d.online ? "Online" : "Offline"} (${d.latencyMs || 0}ms)</span>` +
+      `<span class="badge ${d.searchWorking ? "green" : "red"}">Search: ${d.searchWorking ? d.matchCount + " matches" : "No match"}</span>` +
+      `<span class="badge ${d.playWorking ? "green" : "red"}">Play: ${d.playWorking ? (d.videoCount + " video / " + d.embedCount + " embed") : "Not detected"}</span>`;
+    out.textContent = JSON.stringify(d, null, 2);
+  } catch (e) {
+    badgeBox.innerHTML = `<span class="badge red">Error</span>`;
+    out.textContent = e.message;
+  }
+};
+
+$("searchBtn").onclick = async () => {
+  const q = $("searchQ").value.trim();
+  if (!q) return;
+  $("searchResults").innerHTML = "<p style='margin-top:10px'>Searching saved sources...</p>";
+  try {
+    const r = await fetch("/api/search?q=" + encodeURIComponent(q));
+    const d = await r.json();
+    if (!d.results?.length) {
+      $("searchResults").innerHTML = "<p style='margin-top:10px'>No matching links found.</p>";
+      return;
+    }
+    $("searchResults").innerHTML = d.results.map(item => `
+      <div class="result-card">
+        <div style="min-width:0;flex:1">
+          <b>${esc(item.title)}</b>
+          <small style="display:block;color:#94a3b8;overflow-wrap:anywhere">${esc(item.source)} · ${esc(item.url)}</small>
+        </div>
+        ${item.error ? "" : `<button class="ok" onclick="tryPlay('${esc(item.url)}', '${esc(item.title)}')">Test Play</button>`}
+      </div>`).join("");
+  } catch (e) {
+    $("searchResults").textContent = "Search error: " + e.message;
+  }
+};
+
+window.tryPlay = async (url, title) => {
+  $("playerArea").style.display = "block";
+  $("playerMeta").textContent = "Checking playable video for: " + title;
+  $("playerWrap").innerHTML = "<div style='display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1'>Extracting stream...</div>";
+  try {
+    const r = await fetch("/api/play?url=" + encodeURIComponent(url));
+    const d = await r.json();
+    if (d.sources?.length) {
+      $("playerMeta").textContent = "Playing direct video: " + title;
+      $("playerWrap").innerHTML = `<video src="${esc(d.sources[0].url)}" controls autoplay playsinline></video>`;
+    } else if (d.embedUrl) {
+      $("playerMeta").textContent = "Playing embed: " + title;
+      $("playerWrap").innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
+    } else {
+      $("playerMeta").textContent = "No direct video/embed found on this page";
+      $("playerWrap").innerHTML = `<div style='display:flex;align-items:center;justify-content:center;height:100%;color:#fb7185;padding:16px;text-align:center'>No direct .m3u8/.mp4 or iframe embed detected. Open original page: ${esc(url)}</div>`;
+    }
+  } catch (e) {
+    $("playerWrap").textContent = "Play error: " + e.message;
+  }
+};
+
+loadSources();
+</script>
+</body>
+</html>
