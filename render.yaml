@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: video-source-hub
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: ADMIN_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        value: "*"
