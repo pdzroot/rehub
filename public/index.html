@@ -30,7 +30,15 @@ button.danger{background:#be123c}
 .badge.green{background:rgba(16,185,129,.2);color:#34d399}
 .badge.red{background:rgba(244,63,94,.2);color:#fb7185}
 .status{white-space:pre-wrap;background:#0b1019;border:1px solid #273248;border-radius:10px;padding:12px;margin-top:12px;color:#b8f5d0;font-size:12px;max-height:260px;overflow:auto}
-.result-card{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;background:#101725;border:1px solid #2b354b;border-radius:10px;margin-top:8px;flex-wrap:wrap}
+.result-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:14px}
+.vcard{background:#101725;border:1px solid #2b354b;border-radius:12px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;transition:transform .15s,border-color .15s}
+.vcard:hover{transform:translateY(-2px);border-color:#7c4dff}
+.vthumb{width:100%;aspect-ratio:16/10;background:linear-gradient(135deg,#1e1b4b,#0f172a);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;color:#a78bfa;font-size:26px}
+.vthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.vplay-ov{position:absolute;inset:0;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;color:#fff;font-size:24px}
+.vbody{padding:9px 10px}
+.vtitle{font-size:12px;font-weight:700;color:#eef2ff;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vmeta{margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .player-wrap{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;border:1px solid #3f4b66;margin-top:12px}
 .player-wrap video,.player-wrap iframe{width:100%;height:100%;border:0;display:block}
 code{background:#0b1019;padding:3px 7px;border-radius:6px;color:#d8b4fe;font-size:12px;word-break:break-all}
@@ -107,10 +115,45 @@ code{background:#0b1019;padding:3px 7px;border-radius:6px;color:#d8b4fe;font-siz
 <script>
 const $ = id => document.getElementById(id);
 const origin = window.location.origin;
+const STORE_KEY = "rehub_saved_domains_v1";
 $("apiSources").textContent = `GET ${origin}/api/sources`;
 $("apiSearch").textContent = `GET ${origin}/api/search?q=naruto&country=in`;
 $("apiPlay").textContent = `GET ${origin}/api/play?url=https://example.com/episode-1`;
 $("apiTest").textContent = `GET ${origin}/api/source/SOURCE_ID/test?q=naruto`;
+
+function getLocalDomains() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+function saveLocalDomains(domains) {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify([...new Set(domains)])); } catch {}
+}
+async function syncLocalToServer(serverSources) {
+  const local = getLocalDomains();
+  if (!local.length) return serverSources;
+  const existing = new Set((serverSources || []).map(s => s.domain.toLowerCase()));
+  const missing = local.filter(d => {
+    try {
+      const u = new URL(d.includes("://") ? d : "https://" + d);
+      return !existing.has(u.hostname.toLowerCase());
+    } catch { return false; }
+  });
+  if (!missing.length) return serverSources;
+  try {
+    await fetch("/api/sources/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domains: missing.join("\n") }),
+    });
+    const r = await fetch("/api/sources");
+    const d = await r.json();
+    return d.sources || serverSources;
+  } catch {
+    return serverSources;
+  }
+}
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -129,11 +172,15 @@ async function loadSources() {
   try {
     const r = await fetch("/api/sources");
     const d = await r.json();
-    if (!d.sources?.length) {
+    const sources = await syncLocalToServer(d.sources || []);
+    if (sources.length) {
+      saveLocalDomains([...getLocalDomains(), ...sources.map(s => s.baseUrl)]);
+    }
+    if (!sources.length) {
       $("list").innerHTML = "<p>No websites added yet. Open <b>+ Add Links</b> tab to add one.</p>";
       return;
     }
-    $("list").innerHTML = d.sources.map(s => `
+    $("list").innerHTML = sources.map(s => `
       <div class="item">
         <div>
           <b>${esc(s.domain)}</b>
@@ -143,7 +190,7 @@ async function loadSources() {
         <div class="row" style="margin:0">
           <button class="ok" onclick="testOne('${esc(s.id)}')">Test Search &amp; Play</button>
           <button class="secondary" onclick="toggleSource('${esc(s.id)}', ${!s.enabled})">${s.enabled ? "Disable" : "Enable"}</button>
-          <button class="danger" onclick="removeSource('${esc(s.id)}')">Delete</button>
+          <button class="danger" onclick="removeSource('${esc(s.id)}', '${esc(s.domain)}')">Delete</button>
         </div>
       </div>`).join("");
   } catch (e) {
@@ -155,6 +202,7 @@ $("refreshBtn").onclick = loadSources;
 
 $("addBtn").onclick = async () => {
   $("addStatus").textContent = "Saving...";
+  const rawLines = $("domains").value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   try {
     const r = await fetch("/api/sources/bulk", {
       method: "POST",
@@ -163,7 +211,11 @@ $("addBtn").onclick = async () => {
     });
     const d = await r.json();
     $("addStatus").textContent = JSON.stringify(d, null, 2);
-    if (r.ok) { $("domains").value = ""; loadSources(); }
+    if (r.ok) {
+      saveLocalDomains([...getLocalDomains(), ...rawLines]);
+      $("domains").value = "";
+      loadSources();
+    }
   } catch (e) {
     $("addStatus").textContent = e.message;
   }
@@ -178,9 +230,11 @@ window.toggleSource = async (id, enabled) => {
   loadSources();
 };
 
-window.removeSource = async id => {
+window.removeSource = async (id, domain) => {
   if (!confirm("Delete this website?")) return;
   await fetch("/api/sources/" + encodeURIComponent(id), { method: "DELETE" });
+  const dom = String(domain || "").toLowerCase();
+  saveLocalDomains(getLocalDomains().filter(d => !d.toLowerCase().includes(dom)));
   loadSources();
 };
 
@@ -217,19 +271,24 @@ $("searchBtn").onclick = async () => {
       $("searchResults").innerHTML = "<p style='margin-top:10px'>No matching links found.</p>";
       return;
     }
-    $("searchResults").innerHTML = d.results.map((item, idx) => `
-      <div class="result-card">
-        ${item.poster ? `<img src="${esc(item.poster)}" alt="" style="width:46px;height:62px;object-fit:cover;border-radius:8px;flex-shrink:0;background:#090d16">` : ""}
-        <div style="min-width:0;flex:1">
-          <b>${idx === 0 && !item.error ? "⭐ " : ""}${esc(item.title)}</b>
-          <div>
-            <span class="badge">${esc(item.source)}</span>
-            ${item.score > 0 ? `<span class="badge green">Score ${item.score}</span>` : ""}
-          </div>
-          <small style="display:block;color:#94a3b8;overflow-wrap:anywhere">${esc(item.url)}</small>
+    const validItems = d.results.filter(i => !i.error);
+    if (!validItems.length) {
+      $("searchResults").innerHTML = "<p style='margin-top:10px'>No playable results found.</p>";
+      return;
+    }
+    $("searchResults").innerHTML = `<div class="result-grid">` + validItems.map((item, idx) => `
+      <div class="vcard" onclick="tryPlay('${esc(item.url)}', '${esc(item.title)}')">
+        <div class="vthumb">
+          ${item.poster ? `<img src="${esc(item.poster)}" alt="" loading="lazy">` : `<span>🎬</span>`}
+          <div class="vplay-ov">▶</div>
         </div>
-        ${item.error ? "" : `<button class="ok" onclick="tryPlay('${esc(item.url)}', '${esc(item.title)}')">Test Play</button>`}
-      </div>`).join("");
+        <div class="vbody">
+          <div class="vtitle">${idx === 0 ? "⭐ " : ""}${esc(item.title)}</div>
+          <div class="vmeta">
+            <span class="badge">${esc(item.source)}</span>
+          </div>
+        </div>
+      </div>`).join("") + `</div>`;
   } catch (e) {
     $("searchResults").textContent = "Search error: " + e.message;
   }
