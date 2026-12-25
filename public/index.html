@@ -1,342 +1,381 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ReHub — Video Source API Hub</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ReHub — Videos &amp; Reels</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(circle at top,#1c1633,#0d1018 55%);color:#eef2ff;font:15px system-ui,-apple-system,sans-serif;min-height:100vh}
-main{max-width:920px;margin:0 auto;padding:24px 16px 60px}
-header{margin-bottom:18px}
-h1{margin:0 0 6px;font-size:28px;background:linear-gradient(90deg,#fff,#b388ff,#38bdf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-p{color:#a8b3c9;margin:0;line-height:1.5}
-.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
-.tab{background:#192030;color:#c7d2fe;border:1px solid #2e3850;border-radius:12px;padding:10px 16px;font-weight:700;cursor:pointer}
-.tab.active{background:linear-gradient(90deg,#7c4dff,#e040fb);color:#fff;border-color:transparent}
-.panel{background:rgba(24,30,45,.82);backdrop-filter:blur(12px);border:1px solid #2f3a52;border-radius:16px;padding:20px;margin-bottom:16px;display:none}
-.panel.active{display:block}
-label{display:block;margin:10px 0 6px;font-weight:600;color:#dbe4ff;font-size:13px}
-input,textarea{width:100%;background:#0e1420;color:#fff;border:1px solid #3f4b66;border-radius:10px;padding:11px 12px;font:inherit}
-textarea{min-height:140px;resize:vertical}
-button{background:#7c4dff;color:#fff;border:0;border-radius:10px;padding:10px 15px;font-weight:700;cursor:pointer;font-size:13px}
-button.secondary{background:#334155}
-button.ok{background:#059669}
-button.danger{background:#be123c}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
-.item{padding:14px 0;border-bottom:1px solid #2d374c;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
-.item:last-child{border-bottom:0}
-.item small{color:#94a3b8;display:block;overflow-wrap:anywhere;margin-top:2px}
-.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;margin-right:6px;margin-top:4px;background:#1e293b;color:#cbd5e1}
-.badge.green{background:rgba(16,185,129,.2);color:#34d399}
-.badge.red{background:rgba(244,63,94,.2);color:#fb7185}
-.status{white-space:pre-wrap;background:#0b1019;border:1px solid #273248;border-radius:10px;padding:12px;margin-top:12px;color:#b8f5d0;font-size:12px;max-height:260px;overflow:auto}
-.result-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:14px}
-.vcard{background:#101725;border:1px solid #2b354b;border-radius:12px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;transition:transform .15s,border-color .15s}
-.vcard:hover{transform:translateY(-2px);border-color:#7c4dff}
-.vthumb{width:100%;aspect-ratio:16/10;background:linear-gradient(135deg,#1e1b4b,#0f172a);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;color:#a78bfa;font-size:26px}
-.vthumb img{width:100%;height:100%;object-fit:cover;display:block}
-.vplay-ov{position:absolute;inset:0;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;color:#fff;font-size:24px}
-.vbody{padding:9px 10px}
-.vtitle{font-size:12px;font-weight:700;color:#eef2ff;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.vmeta{margin-top:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.player-wrap{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;border:1px solid #3f4b66;margin-top:12px}
-.player-wrap video,.player-wrap iframe{width:100%;height:100%;border:0;display:block}
-code{background:#0b1019;padding:3px 7px;border-radius:6px;color:#d8b4fe;font-size:12px;word-break:break-all}
+body{margin:0;background:#0a0b10;color:#f1f5f9;font:14px system-ui,-apple-system,sans-serif;padding-bottom:76px;min-height:100vh}
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:10px;padding:10px 14px;background:rgba(10,11,16,.92);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.07)}
+.logo{font-weight:900;font-size:18px;letter-spacing:-.02em;white-space:nowrap}
+.logo span{background:linear-gradient(90deg,#a855f7,#ec4899);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.searchbar{flex:1;display:flex;gap:6px;min-width:0}
+.searchbar input{flex:1;min-width:0;background:#161923;border:1px solid #2b3142;color:#fff;border-radius:999px;padding:8px 14px;font:inherit;outline:none}
+.searchbar button{background:#7c4dff;border:0;color:#fff;border-radius:999px;padding:0 14px;font-weight:700;cursor:pointer}
+
+.view{display:none;max-width:960px;margin:0 auto;padding:12px 12px 24px}
+.view.active{display:block}
+.view.reels-view{padding:0;max-width:520px}
+
+/* Player modal */
+.player-modal{position:fixed;inset:0;z-index:200;background:#000;display:none;flex-direction:column}
+.player-modal.active{display:flex}
+.pm-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#0f1118;border-bottom:1px solid #232836}
+.pm-title{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.pm-close{background:#232836;color:#fff;border:0;border-radius:999px;width:32px;height:32px;font-size:18px;cursor:pointer}
+.pm-frame{flex:1;width:100%;background:#000;display:flex;align-items:center;justify-content:center}
+.pm-frame video,.pm-frame iframe{width:100%;height:100%;border:0;display:block}
+
+/* YouTube-style Home Feed */
+.yt-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.yt-card{background:#12151e;border:1px solid rgba(255,255,255,.06);border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .15s,border-color .15s}
+.yt-card:hover{transform:translateY(-2px);border-color:#7c4dff}
+.yt-thumb{position:relative;width:100%;aspect-ratio:16/9;background:linear-gradient(135deg,#1e1b4b,#0f172a);display:flex;align-items:center;justify-content:center;overflow:hidden;color:#a78bfa;font-size:34px}
+.yt-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.yt-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);color:#fff;font-size:30px}
+.yt-info{padding:10px 12px}
+.yt-title{font-weight:700;font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.yt-meta{margin-top:6px;display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:12px}
+.pill{background:#1f2536;color:#cbd5e1;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+
+/* Reels vertical snap feed */
+.reels-scroll{height:calc(100vh - 122px);overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none}
+.reels-scroll::-webkit-scrollbar{display:none}
+.reel-item{position:relative;height:calc(100vh - 122px);scroll-snap-align:start;background:#090a0f;display:flex;align-items:center;justify-content:center;overflow:hidden;border-bottom:1px solid #1e2230}
+.reel-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.75}
+.reel-grad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15) 0%,rgba(0,0,0,.1) 50%,rgba(0,0,0,.88) 100%)}
+.reel-center-play{position:relative;z-index:2;width:68px;height:68px;border-radius:999px;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.45);color:#fff;font-size:26px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.reel-info{position:absolute;left:14px;right:14px;bottom:18px;z-index:2}
+.reel-title{font-weight:800;font-size:16px;line-height:1.3;margin-bottom:6px;text-shadow:0 2px 10px rgba(0,0,0,.8)}
+.reel-actions{display:flex;gap:8px;align-items:center}
+.btn{border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:12px;color:#fff;background:#7c4dff}
+.btn.sec{background:#232838}
+.btn.danger{background:#be123c}
+
+/* Profile */
+.card{background:#12151e;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:16px;margin-bottom:14px}
+.tg-head{display:flex;align-items:center;gap:14px}
+.tg-avatar{width:60px;height:60px;border-radius:999px;background:linear-gradient(135deg,#7c4dff,#ec4899);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px;overflow:hidden;flex-shrink:0}
+.tg-avatar img{width:100%;height:100%;object-fit:cover}
+.tg-name{font-size:18px;font-weight:800}
+.tg-sub{color:#94a3b8;font-size:12px;margin-top:2px}
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.stat-box{background:#0b0d14;border:1px solid #222738;border-radius:12px;padding:10px;text-align:center}
+.stat-box b{display:block;font-size:18px;color:#c084fc}
+.stat-box small{color:#94a3b8;font-size:11px}
+.hist-row{display:flex;gap:10px;overflow-x:auto;padding-top:10px;scrollbar-width:none}
+.hist-row::-webkit-scrollbar{display:none}
+.hist-card{flex:0 0 130px;cursor:pointer;background:#0b0d14;border-radius:10px;overflow:hidden;border:1px solid #222738}
+.hist-card img{width:100%;height:76px;object-fit:cover;display:block}
+.hist-card div{padding:6px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+textarea{width:100%;background:#0b0d14;color:#fff;border:1px solid #2b3142;border-radius:10px;padding:10px;font:inherit;min-height:90px;margin-top:8px}
+code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-size:11px;word-break:break-all}
+
+/* Bottom Taskbar */
+.taskbar{position:fixed;left:0;right:0;bottom:0;z-index:100;display:flex;justify-content:space-around;align-items:center;background:rgba(10,11,16,.95);backdrop-filter:blur(16px);border-top:1px solid rgba(255,255,255,.08);padding:8px 0 max(10px,env(safe-area-inset-bottom))}
+.tb-btn{flex:1;background:transparent;border:0;color:#8b95ab;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700;cursor:pointer;padding:4px 0}
+.tb-btn svg{width:22px;height:22px}
+.tb-btn.active{color:#fff}
+.tb-btn.active svg{color:#c084fc;filter:drop-shadow(0 0 8px rgba(192,132,252,.65))}
+.empty{color:#94a3b8;text-align:center;padding:30px 14px}
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>ReHub · Video Source API</h1>
-    <p>Save website links without any admin key, test if Search &amp; Play work, and use this site's URL as an API in your app or website.</p>
-  </header>
 
-  <div class="tabs">
-    <button class="tab active" data-tab="sources">Saved Sources</button>
-    <button class="tab" data-tab="add">+ Add Links</button>
-    <button class="tab" data-tab="tester">Search &amp; Play Tester</button>
+<header class="topbar">
+  <div class="logo">Re<span>Hub</span></div>
+  <form class="searchbar" id="searchForm">
+    <input id="searchQ" type="search" placeholder="Search videos..." autocomplete="off">
+    <button type="submit">Go</button>
+  </form>
+</header>
+
+<!-- HOME VIEW (YouTube Style) -->
+<section id="view-home" class="view active">
+  <div id="homeFeed" class="yt-feed"><div class="empty">Loading videos...</div></div>
+</section>
+
+<!-- REELS VIEW (Shorts Style) -->
+<section id="view-reels" class="view reels-view">
+  <div id="reelsFeed" class="reels-scroll"><div class="empty">Loading reels...</div></div>
+</section>
+
+<!-- PROFILE VIEW -->
+<section id="view-profile" class="view">
+  <div class="card">
+    <div class="tg-head">
+      <div class="tg-avatar" id="tgAvatar">R</div>
+      <div>
+        <div class="tg-name" id="tgName">Guest User</div>
+        <div class="tg-sub" id="tgUser">Open inside Telegram for profile</div>
+        <div class="tg-sub" id="tgId">ID: —</div>
+      </div>
+    </div>
+    <div class="stats-row">
+      <div class="stat-box"><b id="statVideos">0</b><small>Videos</small></div>
+      <div class="stat-box"><b id="statSources">0</b><small>Sources</small></div>
+      <div class="stat-box"><b id="statHistory">0</b><small>History</small></div>
+    </div>
   </div>
 
-  <!-- TAB 1: Saved Sources -->
-  <section id="tab-sources" class="panel active">
-    <div class="row" style="margin-top:0;justify-content:space-between">
-      <h2 style="margin:0;font-size:18px">Saved Websites</h2>
-      <button class="secondary" id="refreshBtn">Refresh</button>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <b>Watch History</b>
+      <button class="btn sec" id="clearHistBtn">Clear</button>
     </div>
-    <label for="testQuery">Test Search Keyword (used when clicking Test)</label>
-    <input id="testQuery" value="" placeholder="Enter keyword to test (e.g. movie, ep 1)">
-    <div id="list" style="margin-top:12px">Loading…</div>
-    <div id="testOut" class="status" style="display:none"></div>
-  </section>
+    <div id="histRow" class="hist-row"></div>
+  </div>
 
-  <!-- TAB 2: Add Links -->
-  <section id="tab-add" class="panel">
-    <h2 style="margin:0 0 6px;font-size:18px">Add Website Links</h2>
-    <p>Paste one domain or URL per line. No admin key required.</p>
-    <label for="domains">Website URLs / Domains</label>
-    <textarea id="domains" placeholder="example.com&#10;https://another-site.in"></textarea>
-    <div class="row">
-      <button id="addBtn">Save All Websites</button>
-    </div>
-    <div id="addStatus" class="status">Ready.</div>
-  </section>
+  <div class="card">
+    <b>Saved Sources (<span id="srcCount">0</span>)</b>
+    <div id="srcList" style="margin-top:8px;color:#94a3b8;font-size:12px">Loading...</div>
+    <textarea id="domains" placeholder="Add more website links (one per line)..."></textarea>
+    <button class="btn" id="addSrcBtn" style="margin-top:8px">+ Save Links</button>
+    <div id="addMsg" style="margin-top:6px;font-size:12px;color:#34d399"></div>
+  </div>
 
-  <!-- TAB 3: Search & Play Tester + API Usage -->
-  <section id="tab-tester" class="panel">
-    <h2 style="margin:0 0 6px;font-size:18px">Search &amp; Play Tester</h2>
-    <p style="margin-bottom:8px;font-size:13px">Results from all saved websites are combined &amp; best videos appear on top.</p>
-    <div class="row">
-      <input id="searchQ" placeholder="Search across all saved websites..." style="flex:1;min-width:180px">
-      <select id="countrySel" style="background:#0e1420;color:#fff;border:1px solid #3f4b66;border-radius:10px;padding:11px 10px;font:inherit">
-        <option value="all">All Countries</option>
-        <option value="in">India (Hindi/Regional)</option>
-        <option value="jp">Japan (Anime)</option>
-        <option value="us">USA / Global</option>
-        <option value="uk">UK</option>
-      </select>
-      <button id="searchBtn">Search</button>
-    </div>
-    <div id="searchResults"></div>
+  <div class="card">
+    <b>API Endpoints</b>
+    <p style="color:#94a3b8;font-size:12px;margin:6px 0">Videos: <code id="apiVideos"></code></p>
+    <p style="color:#94a3b8;font-size:12px;margin:6px 0">Search: <code id="apiSearch"></code></p>
+    <p style="color:#94a3b8;font-size:12px;margin:6px 0">Play: <code id="apiPlay"></code></p>
+  </div>
+</section>
 
-    <div id="playerArea" style="display:none;margin-top:14px">
-      <div id="playerMeta" style="font-weight:700;margin-bottom:6px"></div>
-      <div class="player-wrap" id="playerWrap"></div>
-    </div>
+<!-- FULLSCREEN PLAYER MODAL -->
+<div id="playerModal" class="player-modal">
+  <div class="pm-head">
+    <div class="pm-title" id="pmTitle">Playing...</div>
+    <button class="pm-close" id="pmClose" aria-label="Close">×</button>
+  </div>
+  <div class="pm-frame" id="pmFrame"></div>
+</div>
 
-    <hr style="border:0;border-top:1px solid #2f3a52;margin:20px 0">
-    <h3 style="margin:0 0 8px;font-size:15px">Use This Hub as API</h3>
-    <p style="margin-bottom:6px">List sources: <code id="apiSources"></code></p>
-    <p style="margin-bottom:6px">Search videos: <code id="apiSearch"></code></p>
-    <p style="margin-bottom:6px">Extract playable video: <code id="apiPlay"></code></p>
-    <p>Test a source: <code id="apiTest"></code></p>
-  </section>
-</main>
+<!-- BOTTOM TASKBAR -->
+<nav class="taskbar" aria-label="Bottom Navigation">
+  <button class="tb-btn active" data-tab="home">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+    <span>Home</span>
+  </button>
+  <button class="tb-btn" data-tab="reels">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>
+    <span>Reels</span>
+  </button>
+  <button class="tb-btn" data-tab="profile">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+    <span>Profile</span>
+  </button>
+</nav>
 
 <script>
 const $ = id => document.getElementById(id);
 const origin = window.location.origin;
-const STORE_KEY = "rehub_saved_domains_v1";
-$("apiSources").textContent = `GET ${origin}/api/sources`;
-$("apiSearch").textContent = `GET ${origin}/api/search?q=KEYWORD&country=in`;
-$("apiPlay").textContent = `GET ${origin}/api/play?url=https://example.com/video-page`;
-$("apiTest").textContent = `GET ${origin}/api/source/SOURCE_ID/test?q=KEYWORD`;
+const HIST_KEY = "rehub_history_v1";
+let allVideos = [];
 
-function getLocalDomains() {
-  try {
-    const arr = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
-    return Array.isArray(arr) ? arr : [];
-  } catch { return []; }
+$("apiVideos").textContent = `${origin}/api/videos`;
+$("apiSearch").textContent = `${origin}/api/search?q=KEYWORD`;
+$("apiPlay").textContent = `${origin}/api/play?url=URL`;
+
+function esc(s) {
+  return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
-function saveLocalDomains(domains) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify([...new Set(domains)])); } catch {}
+
+// Telegram Mini App profile init
+(function initTelegram() {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg) return;
+  try { tg.ready(); tg.expand(); } catch {}
+  const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+  if (u) {
+    const fullName = [u.first_name, u.last_name].filter(Boolean).join(" ") || "Telegram User";
+    $("tgName").textContent = fullName;
+    $("tgUser").textContent = u.username ? "@" + u.username : "Telegram Member";
+    $("tgId").textContent = "TG ID: " + u.id;
+    $("tgAvatar").innerHTML = u.photo_url
+      ? `<img src="${esc(u.photo_url)}" alt="">`
+      : esc(fullName.charAt(0).toUpperCase());
+  }
+})();
+
+// History helpers
+function getHistory() {
+  try { const a = JSON.parse(localStorage.getItem(HIST_KEY) || "[]"); return Array.isArray(a) ? a : []; }
+  catch { return []; }
 }
-async function syncLocalToServer(serverSources) {
-  const local = getLocalDomains();
-  if (!local.length) return serverSources;
-  const existing = new Set((serverSources || []).map(s => s.domain.toLowerCase()));
-  const missing = local.filter(d => {
-    try {
-      const u = new URL(d.includes("://") ? d : "https://" + d);
-      return !existing.has(u.hostname.toLowerCase());
-    } catch { return false; }
+function addHistory(item) {
+  const next = [item, ...getHistory().filter(x => x.url !== item.url)].slice(0, 20);
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(next)); } catch {}
+  renderHistory();
+}
+function renderHistory() {
+  const h = getHistory();
+  $("statHistory").textContent = h.length;
+  $("histRow").innerHTML = h.length
+    ? h.map(i => `<div class="hist-card" data-url="${esc(i.url)}" data-title="${esc(i.title)}" data-poster="${esc(i.poster || "")}">
+        ${i.poster ? `<img src="${esc(i.poster)}" alt="" loading="lazy">` : `<div style="height:76px;display:flex;align-items:center;justify-content:center;color:#a78bfa">🎬</div>`}
+        <div>${esc(i.title)}</div>
+      </div>`).join("")
+    : `<div style="color:#94a3b8;font-size:12px">No watch history yet.</div>`;
+  $("histRow").querySelectorAll(".hist-card").forEach(el => {
+    el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
   });
-  if (!missing.length) return serverSources;
+}
+$("clearHistBtn").onclick = () => {
+  localStorage.removeItem(HIST_KEY);
+  renderHistory();
+};
+
+// Tabs
+document.querySelectorAll(".tb-btn").forEach(btn => {
+  btn.onclick = () => {
+    const t = btn.dataset.tab;
+    document.querySelectorAll(".tb-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    btn.classList.add("active");
+    $("view-" + t).classList.add("active");
+    if (t === "profile") { renderHistory(); loadSources(); }
+  };
+});
+
+// Player
+window.openPlayer = async (url, title, poster = "") => {
+  addHistory({ url, title, poster });
+  $("playerModal").classList.add("active");
+  $("pmTitle").textContent = title || "Playing...";
+  $("pmFrame").innerHTML = `<div style="color:#cbd5e1">Loading stream...</div>`;
   try {
-    await fetch("/api/sources/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ domains: missing.join("\n") }),
-    });
-    const r = await fetch("/api/sources");
+    const r = await fetch("/api/play?url=" + encodeURIComponent(url));
     const d = await r.json();
-    return d.sources || serverSources;
+    const srcs = Array.isArray(d.sources) ? d.sources : [];
+    const best = srcs.find(s => !s.isPreview) || srcs[0];
+    if (best?.url) {
+      $("pmFrame").innerHTML = `<video src="${esc(best.url)}" controls autoplay playsinline></video>`;
+    } else if (d.embedUrl) {
+      $("pmFrame").innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
+    } else {
+      $("pmFrame").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
+    }
   } catch {
-    return serverSources;
+    $("pmFrame").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
+  }
+};
+$("pmClose").onclick = () => {
+  $("playerModal").classList.remove("active");
+  $("pmFrame").innerHTML = "";
+};
+
+// Render Home & Reels
+function renderFeeds(items) {
+  allVideos = items;
+  $("statVideos").textContent = items.length;
+  if (!items.length) {
+    $("homeFeed").innerHTML = `<div class="empty">No videos found. Add links in GitHub <code>data/sources.txt</code> or Profile tab.</div>`;
+    $("reelsFeed").innerHTML = `<div class="empty">No reels available right now.</div>`;
+    return;
+  }
+  $("homeFeed").innerHTML = items.map(it => `
+    <div class="yt-card" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">
+      <div class="yt-thumb">
+        ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy">` : `<span>🎬</span>`}
+        <div class="yt-play">▶</div>
+      </div>
+      <div class="yt-info">
+        <div class="yt-title">${esc(it.title)}</div>
+        <div class="yt-meta"><span class="pill">${esc(it.source)}</span><span>Tap to play</span></div>
+      </div>
+    </div>`).join("");
+  $("homeFeed").querySelectorAll(".yt-card").forEach(el => {
+    el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
+  });
+
+  $("reelsFeed").innerHTML = items.slice(0, 30).map(it => `
+    <div class="reel-item">
+      ${it.poster ? `<img class="reel-bg" src="${esc(it.poster)}" alt="" loading="lazy">` : ""}
+      <div class="reel-grad"></div>
+      <button class="reel-center-play" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">▶</button>
+      <div class="reel-info">
+        <div class="reel-title">${esc(it.title)}</div>
+        <div class="reel-actions">
+          <span class="pill">${esc(it.source)}</span>
+          <button class="btn" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">Watch Full</button>
+        </div>
+      </div>
+    </div>`).join("");
+  $("reelsFeed").querySelectorAll("button[data-url]").forEach(btn => {
+    btn.onclick = () => openPlayer(btn.dataset.url, btn.dataset.title, btn.dataset.poster);
+  });
+}
+
+async function loadVideos(query = "") {
+  $("homeFeed").innerHTML = `<div class="empty">Loading...</div>`;
+  try {
+    const url = query ? `/api/search?q=${encodeURIComponent(query)}` : `/api/videos`;
+    const r = await fetch(url);
+    const d = await r.json();
+    const valid = (d.results || []).filter(i => !i.error);
+    renderFeeds(valid);
+  } catch {
+    $("homeFeed").innerHTML = `<div class="empty">Could not load videos right now.</div>`;
   }
 }
 
-function esc(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-}
-
-document.querySelectorAll(".tab").forEach(btn => {
-  btn.onclick = () => {
-    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
-    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
-    btn.classList.add("active");
-    $("tab-" + btn.dataset.tab).classList.add("active");
-  };
-});
+$("searchForm").onsubmit = e => {
+  e.preventDefault();
+  const q = $("searchQ").value.trim();
+  document.querySelector('.tb-btn[data-tab="home"]').click();
+  loadVideos(q);
+};
 
 async function loadSources() {
   try {
     const r = await fetch("/api/sources");
     const d = await r.json();
-    const sources = await syncLocalToServer(d.sources || []);
-    if (sources.length) {
-      saveLocalDomains([...getLocalDomains(), ...sources.map(s => s.baseUrl)]);
-    }
-    if (!sources.length) {
-      $("list").innerHTML = "<p>No websites added yet. Open <b>+ Add Links</b> tab to add one.</p>";
-      return;
-    }
-    $("list").innerHTML = sources.map(s => `
-      <div class="item">
-        <div>
-          <b>${esc(s.domain)}</b>
-          <small>${esc(s.baseUrl)} · ${s.enabled ? "Enabled" : "Disabled"}</small>
-          <div id="badge-${esc(s.id)}"></div>
-        </div>
-        <div class="row" style="margin:0">
-          <button class="ok" onclick="testOne('${esc(s.id)}')">Test Search &amp; Play</button>
-          <button class="secondary" onclick="toggleSource('${esc(s.id)}', ${!s.enabled})">${s.enabled ? "Disable" : "Enable"}</button>
-          <button class="danger" onclick="removeSource('${esc(s.id)}', '${esc(s.domain)}')">Delete</button>
-        </div>
-      </div>`).join("");
-  } catch (e) {
-    $("list").textContent = "Could not load sources: " + e.message;
-  }
+    const list = d.sources || [];
+    $("statSources").textContent = list.length;
+    $("srcCount").textContent = list.length;
+    $("srcList").innerHTML = list.length
+      ? list.map(s => `<span class="pill" style="margin:2px">${esc(s.domain)}</span>`).join(" ")
+      : "No sources configured yet.";
+  } catch {}
 }
 
-$("refreshBtn").onclick = loadSources;
-
-$("addBtn").onclick = async () => {
-  $("addStatus").textContent = "Saving...";
-  const rawLines = $("domains").value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+$("addSrcBtn").onclick = async () => {
+  const val = $("domains").value.trim();
+  if (!val) return;
+  $("addMsg").textContent = "Saving...";
   try {
     const r = await fetch("/api/sources/bulk", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ domains: $("domains").value }),
+      body: JSON.stringify({ domains: val }),
     });
     const d = await r.json();
-    $("addStatus").textContent = JSON.stringify(d, null, 2);
-    if (r.ok) {
-      saveLocalDomains([...getLocalDomains(), ...rawLines]);
-      $("domains").value = "";
-      loadSources();
-    }
+    $("addMsg").textContent = `Added: ${d.addedCount || 0}, Skipped: ${d.skippedCount || 0}`;
+    $("domains").value = "";
+    loadSources();
+    loadVideos();
   } catch (e) {
-    $("addStatus").textContent = e.message;
+    $("addMsg").textContent = e.message;
   }
 };
 
-window.toggleSource = async (id, enabled) => {
-  await fetch("/api/sources/" + encodeURIComponent(id), {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ enabled }),
-  });
-  loadSources();
-};
-
-window.removeSource = async (id, domain) => {
-  if (!confirm("Delete this website?")) return;
-  await fetch("/api/sources/" + encodeURIComponent(id), { method: "DELETE" });
-  const dom = String(domain || "").toLowerCase();
-  saveLocalDomains(getLocalDomains().filter(d => !d.toLowerCase().includes(dom)));
-  loadSources();
-};
-
-window.testOne = async id => {
-  const q = $("testQuery").value.trim() || "video";
-  const badgeBox = $("badge-" + id);
-  const out = $("testOut");
-  badgeBox.innerHTML = `<span class="badge">Testing...</span>`;
-  out.style.display = "block";
-  out.textContent = "Testing search & playability...";
-  try {
-    const r = await fetch(`/api/source/${encodeURIComponent(id)}/test?q=${encodeURIComponent(q)}`);
-    const d = await r.json();
-    badgeBox.innerHTML =
-      `<span class="badge ${d.online ? "green" : "red"}">${d.online ? "Online" : "Offline"} (${d.latencyMs || 0}ms)</span>` +
-      `<span class="badge ${d.searchWorking ? "green" : "red"}">Search: ${d.searchWorking ? d.matchCount + " matches" : "No match"}</span>` +
-      `<span class="badge ${d.playWorking ? "green" : "red"}">Play: ${d.playWorking ? (d.videoCount + " video / " + d.embedCount + " embed") : "Not detected"}</span>`;
-    out.textContent = JSON.stringify(d, null, 2);
-  } catch (e) {
-    badgeBox.innerHTML = `<span class="badge red">Error</span>`;
-    out.textContent = e.message;
-  }
-};
-
-$("searchBtn").onclick = async () => {
-  const q = $("searchQ").value.trim();
-  const country = $("countrySel") ? $("countrySel").value : "all";
-  if (!q) return;
-  $("searchResults").innerHTML = "<p style='margin-top:10px'>Searching &amp; ranking best results from all saved sources...</p>";
-  try {
-    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&country=${encodeURIComponent(country)}`);
-    const d = await r.json();
-    if (!d.results?.length) {
-      $("searchResults").innerHTML = "<p style='margin-top:10px'>No matching links found.</p>";
-      return;
-    }
-    const validItems = d.results.filter(i => !i.error);
-    if (!validItems.length) {
-      $("searchResults").innerHTML = "<p style='margin-top:10px'>No playable results found.</p>";
-      return;
-    }
-    $("searchResults").innerHTML = `<div class="result-grid">` + validItems.map((item, idx) => `
-      <div class="vcard" onclick="tryPlay('${esc(item.url)}', '${esc(item.title)}')">
-        <div class="vthumb">
-          ${item.poster ? `<img src="${esc(item.poster)}" alt="" loading="lazy">` : `<span>🎬</span>`}
-          <div class="vplay-ov">▶</div>
-        </div>
-        <div class="vbody">
-          <div class="vtitle">${idx === 0 ? "⭐ " : ""}${esc(item.title)}</div>
-          <div class="vmeta">
-            <span class="badge">${esc(item.source)}</span>
-          </div>
-        </div>
-      </div>`).join("") + `</div>`;
-  } catch (e) {
-    $("searchResults").textContent = "Search error: " + e.message;
-  }
-};
-
-window.tryPlay = async (url, title) => {
-  $("playerArea").style.display = "block";
-  $("playerMeta").textContent = "Checking playable video for: " + title;
-  $("playerWrap").innerHTML = "<div style='display:flex;align-items:center;justify-content:center;height:100%;color:#cbd5e1'>Extracting full stream...</div>";
-  try {
-    const r = await fetch("/api/play?url=" + encodeURIComponent(url));
-    const d = await r.json();
-    const sources = Array.isArray(d.sources) ? d.sources : [];
-    const embeds = Array.isArray(d.embeds) ? d.embeds : [];
-    const bestSource = sources.find(s => !s.isPreview) || sources[0];
-    if (bestSource?.url) {
-      $("playerMeta").textContent = "Playing: " + title + (bestSource.isM3U8 ? " (HLS)" : " (MP4)");
-      $("playerWrap").innerHTML = `<video src="${esc(bestSource.url)}" controls autoplay playsinline></video>`;
-    } else if (d.embedUrl || embeds[0]?.url) {
-      const eUrl = d.embedUrl || embeds[0].url;
-      $("playerMeta").textContent = "Playing embed: " + title;
-      $("playerWrap").innerHTML = `<iframe src="${esc(eUrl)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
-    } else {
-      $("playerMeta").textContent = "Playing inside built-in frame: " + title;
-      $("playerWrap").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
-    }
-  } catch (e) {
-    $("playerWrap").textContent = "Play error: " + e.message;
-  }
-};
-
+renderHistory();
 loadSources();
 
-// Support Telegram Mini App deep links: /?q=keyword or /?play=https://...
-(function handleLaunchParams() {
-  const params = new URLSearchParams(window.location.search);
-  const q = params.get("q");
-  const playUrl = params.get("play");
-  if (q || playUrl) {
-    const testerTab = document.querySelector('.tab[data-tab="tester"]');
-    if (testerTab) testerTab.click();
-    if (q) {
-      $("searchQ").value = q;
-      $("searchBtn").click();
-    } else if (playUrl) {
-      window.tryPlay(playUrl, "Video");
-    }
+(function handleLaunch() {
+  const p = new URLSearchParams(window.location.search);
+  const q = p.get("q");
+  const playUrl = p.get("play");
+  if (q) {
+    $("searchQ").value = q;
+    loadVideos(q);
+  } else {
+    loadVideos();
   }
+  if (playUrl) openPlayer(playUrl, "Video");
 })();
 </script>
 </body>
