@@ -4,6 +4,7 @@ const cors = require("cors");
 const fs = require("fs");
 const path = require("path");
 const { searchSources, inspectPage, extractPlayable, testSource } = require("./source-engine");
+const { startBot } = require("./bot");
 
 const app = express();
 app.use(express.json({ limit: "2mb" }));
@@ -187,4 +188,7 @@ app.get("/api/source/:id/inspect", async (req, res) => {
 });
 
 const port = Number(process.env.PORT || 3000);
-app.listen(port, () => console.log(`Video Source Hub running on port ${port} (storage: github-file)`));
+app.listen(port, () => {
+  console.log(`Video Source Hub running on port ${port} (storage: github-file)`);
+  startBot();
+});
