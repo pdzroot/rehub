@@ -76,8 +76,16 @@ code{background:#0b1019;padding:3px 7px;border-radius:6px;color:#d8b4fe;font-siz
   <!-- TAB 3: Search & Play Tester + API Usage -->
   <section id="tab-tester" class="panel">
     <h2 style="margin:0 0 6px;font-size:18px">Search &amp; Play Tester</h2>
+    <p style="margin-bottom:8px;font-size:13px">Results from all saved websites are combined &amp; best videos appear on top.</p>
     <div class="row">
-      <input id="searchQ" placeholder="Search across all saved websites (e.g. Naruto)" style="flex:1;min-width:200px">
+      <input id="searchQ" placeholder="Search across all saved websites (e.g. Naruto)" style="flex:1;min-width:180px">
+      <select id="countrySel" style="background:#0e1420;color:#fff;border:1px solid #3f4b66;border-radius:10px;padding:11px 10px;font:inherit">
+        <option value="all">All Countries</option>
+        <option value="in">India (Hindi/Regional)</option>
+        <option value="jp">Japan (Anime)</option>
+        <option value="us">USA / Global</option>
+        <option value="uk">UK</option>
+      </select>
       <button id="searchBtn">Search</button>
     </div>
     <div id="searchResults"></div>
@@ -100,7 +108,7 @@ code{background:#0b1019;padding:3px 7px;border-radius:6px;color:#d8b4fe;font-siz
 const $ = id => document.getElementById(id);
 const origin = window.location.origin;
 $("apiSources").textContent = `GET ${origin}/api/sources`;
-$("apiSearch").textContent = `GET ${origin}/api/search?q=naruto`;
+$("apiSearch").textContent = `GET ${origin}/api/search?q=naruto&country=in`;
 $("apiPlay").textContent = `GET ${origin}/api/play?url=https://example.com/episode-1`;
 $("apiTest").textContent = `GET ${origin}/api/source/SOURCE_ID/test?q=naruto`;
 
@@ -199,20 +207,26 @@ window.testOne = async id => {
 
 $("searchBtn").onclick = async () => {
   const q = $("searchQ").value.trim();
+  const country = $("countrySel") ? $("countrySel").value : "all";
   if (!q) return;
-  $("searchResults").innerHTML = "<p style='margin-top:10px'>Searching saved sources...</p>";
+  $("searchResults").innerHTML = "<p style='margin-top:10px'>Searching &amp; ranking best results from all saved sources...</p>";
   try {
-    const r = await fetch("/api/search?q=" + encodeURIComponent(q));
+    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&country=${encodeURIComponent(country)}`);
     const d = await r.json();
     if (!d.results?.length) {
       $("searchResults").innerHTML = "<p style='margin-top:10px'>No matching links found.</p>";
       return;
     }
-    $("searchResults").innerHTML = d.results.map(item => `
+    $("searchResults").innerHTML = d.results.map((item, idx) => `
       <div class="result-card">
+        ${item.poster ? `<img src="${esc(item.poster)}" alt="" style="width:46px;height:62px;object-fit:cover;border-radius:8px;flex-shrink:0;background:#090d16">` : ""}
         <div style="min-width:0;flex:1">
-          <b>${esc(item.title)}</b>
-          <small style="display:block;color:#94a3b8;overflow-wrap:anywhere">${esc(item.source)} · ${esc(item.url)}</small>
+          <b>${idx === 0 && !item.error ? "⭐ " : ""}${esc(item.title)}</b>
+          <div>
+            <span class="badge">${esc(item.source)}</span>
+            ${item.score > 0 ? `<span class="badge green">Score ${item.score}</span>` : ""}
+          </div>
+          <small style="display:block;color:#94a3b8;overflow-wrap:anywhere">${esc(item.url)}</small>
         </div>
         ${item.error ? "" : `<button class="ok" onclick="tryPlay('${esc(item.url)}', '${esc(item.title)}')">Test Play</button>`}
       </div>`).join("");
