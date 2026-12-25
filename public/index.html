@@ -304,12 +304,12 @@ window.openPlayer = async (url, title, poster = "", pushHist = true) => {
     if (best?.url) {
       $("pmFrame").innerHTML = `<video src="${esc(best.url)}" controls autoplay playsinline></video>`;
     } else if (d.embedUrl) {
-      $("pmFrame").innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
+      $("pmFrame").innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
     } else {
-      $("pmFrame").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
+      $("pmFrame").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
     }
   } catch {
-    $("pmFrame").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
+    $("pmFrame").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
   }
 };
 $("pmClose").onclick = () => {
@@ -377,12 +377,12 @@ function renderFeeds(items) {
         if (best?.url) {
           stage.innerHTML = `<video src="${esc(best.url)}" controls autoplay playsinline loop style="width:100%;height:100%;object-fit:cover;background:#000"></video>`;
         } else if (d.embedUrl) {
-          stage.innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+          stage.innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
         } else {
-          stage.innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+          stage.innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
         }
       } catch {
-        stage.innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+        stage.innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
       }
     };
   });
