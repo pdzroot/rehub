@@ -109,12 +109,17 @@ async function sendVideoCard(chatId, messageId = null) {
   } catch {}
 
   const hasDirect = streamData?.sources?.length > 0;
+  const directMp4 = (streamData?.sources || []).find(
+    (s) => s?.url && !s.isM3U8 && !s.isPreview && /^https:\/\//i.test(s.url)
+  );
   const embedUrl = streamData?.embedUrl || "";
-  const streamBadge = hasDirect
-    ? "✅ Direct Stream Ready"
-    : embedUrl
-      ? "🎬 Embed Player Ready"
-      : "🔗 Ready in App";
+  const streamBadge = directMp4
+    ? "✅ Direct Video"
+    : hasDirect
+      ? "✅ Stream Ready"
+      : embedUrl
+        ? "🎬 Player Ready"
+        : "🔗 Ready in App";
 
   const inline_keyboard = [];
   if (WEB_APP_URL) {
@@ -130,14 +135,42 @@ async function sendVideoCard(chatId, messageId = null) {
 
   const caption =
     `🎬 <b>${escapeHtml(item.title)}</b>\n\n` +
-    `🌐 <b>Source:</b> ${escapeHtml(item.source)}\n` +
     `⚡ <b>Status:</b> ${streamBadge}\n` +
     `🔒 <i>Forward / Save disabled</i>`;
 
   const markup = { inline_keyboard };
 
+  // Try sending direct MP4 video inside Telegram first (no external link needed!)
+  if (directMp4?.url && !messageId) {
+    const videoRes = await tgCall("sendVideo", {
+      chat_id: chatId,
+      video: directMp4.url,
+      caption,
+      parse_mode: "HTML",
+      supports_streaming: true,
+      protect_content: true,
+      reply_markup: markup,
+    });
+    if (videoRes?.ok) return;
+  }
+
   // Update existing message if navigating with Next/Prev
   if (messageId) {
+    if (directMp4?.url) {
+      const editVid = await tgCall("editMessageMedia", {
+        chat_id: chatId,
+        message_id: messageId,
+        media: {
+          type: "video",
+          media: directMp4.url,
+          caption,
+          parse_mode: "HTML",
+          supports_streaming: true,
+        },
+        reply_markup: markup,
+      });
+      if (editVid?.ok) return;
+    }
     if (item.poster && /^https:\/\//i.test(item.poster)) {
       const editMedia = await tgCall("editMessageMedia", {
         chat_id: chatId,
