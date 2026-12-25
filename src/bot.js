@@ -8,6 +8,7 @@ function resolveWebAppUrl() {
     process.env.RENDER_EXTERNAL_URL,
     process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "",
     process.env.RAILWAY_STATIC_URL ? `https://${process.env.RAILWAY_STATIC_URL}` : "",
+    "https://rehub.up.railway.app",
   ];
   for (const raw of candidates) {
     const clean = String(raw || "").trim().replace(/\/+$/, "");
