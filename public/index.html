@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video Source Hub — Admin</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10131b;color:#eef2ff;font:16px system-ui,sans-serif}
+main{max-width:850px;margin:32px auto;padding:20px}.panel{background:#1b2130;border:1px solid #30394c;border-radius:16px;padding:22px;margin:16px 0}
+h1{margin:0 0 8px}p{color:#aeb9cc;line-height:1.5}label{display:block;margin:14px 0 8px;font-weight:600}
+input,textarea{width:100%;background:#0f1521;color:white;border:1px solid #46516a;border-radius:10px;padding:12px;font:inherit}
+textarea{min-height:180px;resize:vertical}button{background:#6d5dfc;color:white;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer;margin-top:12px}
+button.secondary{background:#39445b}button.danger{background:#b8324b}.row{display:flex;gap:10px;flex-wrap:wrap}.item{padding:12px 0;border-bottom:1px solid #30394c;display:flex;justify-content:space-between;gap:12px;align-items:center}.item small{color:#aeb9cc;display:block;overflow-wrap:anywhere}.status{white-space:pre-wrap;background:#0d111a;border-radius:10px;padding:12px;margin-top:12px;color:#b8f5d0}
+</style>
+</head>
+<body><main>
+<h1>Video Source Hub</h1>
+<p>Add unlimited website domains in a single box, one domain per line. This panel stores source URLs in the backend. It does not guarantee that each site's video can be extracted automatically.</p>
+<div class="panel">
+<label for="key">Admin key (ADMIN_KEY from hosting environment)</label>
+<input id="key" type="password" placeholder="Your secret admin key">
+<label for="domains">Website domains / URLs — one per line</label>
+<textarea id="domains" placeholder="shagn.com&#10;example.com&#10;example.in&#10;example.net"></textarea>
+<div class="row"><button id="add">Add all websites</button><button class="secondary" id="refresh">Refresh list</button></div>
+<div id="status" class="status">Ready.</div>
+</div>
+<div class="panel"><h2>Saved sources</h2><div id="list">Loading…</div></div>
+<div class="panel"><h2>API usage</h2>
+<p><code>GET /api/sources</code> — source list</p>
+<p><code>GET /api/search?q=Naruto</code> — basic matching links from source homepages</p>
+<p><code>GET /api/source/SOURCE_ID/inspect</code> — inspect one configured homepage</p>
+<p>Website-specific search and video extraction requires custom adapters. Only use sources you are authorized to access.</p></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function key(){return $("key").value}
+async function load(){try{const r=await fetch("/api/sources"),d=await r.json();$("list").innerHTML=d.sources.map(s=>`<div class="item"><div><b>${escapeHtml(s.domain)}</b><small>${escapeHtml(s.baseUrl)} · ${s.enabled?"Enabled":"Disabled"}</small></div><button class="danger" onclick="removeSource('${s.id}')">Delete</button></div>`).join("")||"No websites added yet."}catch(e){$("list").textContent="Could not load source list: "+e.message}}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("add").onclick=async()=>{try{const r=await fetch("/api/admin/sources/bulk",{method:"POST",headers:{"Content-Type":"application/json","x-admin-key":key()},body:JSON.stringify({domains:$("domains").value})});const d=await r.json();$("status").textContent=JSON.stringify(d,null,2);if(r.ok){$("domains").value="";load()}}catch(e){$("status").textContent=e.message}};
+$("refresh").onclick=load;
+window.removeSource=async id=>{if(!confirm("Delete this source?"))return;const r=await fetch("/api/admin/sources/"+id,{method:"DELETE",headers:{"x-admin-key":key()}});$("status").textContent=JSON.stringify(await r.json(),null,2);load()};
+load();
+</script></body></html>
