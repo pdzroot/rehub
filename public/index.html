@@ -295,15 +295,23 @@ function renderUpNext(currentUrl) {
   });
 }
 
-function mountStream(container, url, { loop = false, cover = false } = {}) {
+function mountStream(container, url, { loop = false, cover = false, fallbackUrl = "" } = {}) {
   const isHls = /\.m3u8(\?|$)/i.test(url);
   const style = cover
     ? "width:100%;height:100%;object-fit:cover;background:#000"
     : "width:100%;height:100%;border:0;display:block;background:#000";
   container.innerHTML = `<video controls autoplay playsinline ${loop ? "loop" : ""} style="${style}"></video>`;
   const video = container.querySelector("video");
+  const useIframeFallback = () => {
+    if (!fallbackUrl) return;
+    container.innerHTML = `<iframe src="${esc(fallbackUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="${style}"></iframe>`;
+  };
+  video.onerror = useIframeFallback;
   if (isHls && window.Hls && window.Hls.isSupported()) {
     const hls = new window.Hls({ enableWorker: true });
+    hls.on(window.Hls.Events.ERROR, (_, data) => {
+      if (data && data.fatal) { hls.destroy(); useIframeFallback(); }
+    });
     hls.loadSource(url);
     hls.attachMedia(video);
   } else {
@@ -328,7 +336,7 @@ window.openPlayer = async (url, title, poster = "", pushHist = true) => {
     const srcs = Array.isArray(d.sources) ? d.sources : [];
     const best = srcs.find(s => !s.isPreview) || srcs[0];
     if (best?.url) {
-      mountStream($("pmFrame"), best.url);
+      mountStream($("pmFrame"), best.url, { fallbackUrl: d.embedUrl || url });
     } else if (d.embedUrl) {
       $("pmFrame").innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>`;
     } else {
@@ -401,7 +409,7 @@ function renderFeeds(items) {
         const srcs = Array.isArray(d.sources) ? d.sources : [];
         const best = srcs.find(s => !s.isPreview) || srcs[0];
         if (best?.url) {
-          mountStream(stage, best.url, { loop: true, cover: true });
+          mountStream(stage, best.url, { loop: true, cover: true, fallbackUrl: d.embedUrl || url });
         } else if (d.embedUrl) {
           stage.innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
         } else {
