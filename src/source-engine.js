@@ -47,6 +47,20 @@ function getLinks(html, pageUrl, source, query) {
   return out;
 }
 
+function isShortPreviewUrl(url) {
+  return /(?:preview|trailer|teaser|sample|thumb|thumbnail|intro[-_]?loop|banner|promo|ad[_-]|doubleclick|googlesyndication|logo\.mp4|bg\.mp4)/i.test(url);
+}
+
+function scoreVideoCandidate(v) {
+  let score = 0;
+  const u = String(v.url || "").toLowerCase();
+  if (v.isM3U8 || u.includes(".m3u8")) score += 50; // HLS is almost always the full stream
+  if (/1080|720|master|index\.m3u8|playlist\.m3u8/i.test(u)) score += 25;
+  if (/mp4/i.test(u)) score += 15;
+  if (isShortPreviewUrl(u)) score -= 80;
+  return score;
+}
+
 function extractMediaFromHtml(html, pageUrl) {
   const $ = cheerio.load(html);
   const videos = [];
@@ -55,32 +69,58 @@ function extractMediaFromHtml(html, pageUrl) {
 
   const addVideo = (raw, type) => {
     if (!raw) return;
+    const cleaned = String(raw).replace(/\\\//g, "/").replace(/&amp;/g, "&").trim();
     let url;
-    try { url = new URL(raw, pageUrl).href; } catch { return; }
+    try { url = new URL(cleaned, pageUrl).href; } catch { return; }
     if (!/^https?:/.test(url) || seen.has(url)) return;
     seen.add(url);
-    videos.push({ url, type: type || (url.includes(".m3u8") ? "hls" : "mp4"), isM3U8: url.includes(".m3u8") });
+    videos.push({
+      url,
+      type: type || (url.includes(".m3u8") ? "hls" : "mp4"),
+      isM3U8: url.includes(".m3u8"),
+      isPreview: isShortPreviewUrl(url),
+    });
   };
 
   const addEmbed = (raw) => {
     if (!raw) return;
+    const cleaned = String(raw).replace(/\\\//g, "/").replace(/&amp;/g, "&").trim();
     let url;
-    try { url = new URL(raw, pageUrl).href; } catch { return; }
+    try { url = new URL(cleaned, pageUrl).href; } catch { return; }
     if (!/^https?:/.test(url) || seen.has(url)) return;
+    if (/googlesyndication|doubleclick|googletagmanager|facebook\.com\/plugins|twitter\.com\/widgets/i.test(url)) return;
     seen.add(url);
     embeds.push({ url });
   };
 
-  $("video source[src], video[src]").each((_, el) => addVideo($(el).attr("src")));
-  $("iframe[src]").each((_, el) => addEmbed($(el).attr("src")));
-  $("iframe[data-src]").each((_, el) => addEmbed($(el).attr("data-src")));
+  // Standard HTML video / iframe tags & lazy-load attributes
+  $("video source[src], video[src], video[data-src]").each((_, el) => {
+    addVideo($(el).attr("src") || $(el).attr("data-src"));
+  });
+  $("meta[property='og:video'], meta[property='og:video:url'], meta[property='og:video:secure_url']").each((_, el) => {
+    const c = $(el).attr("content");
+    if (/\.(m3u8|mp4)/i.test(c || "")) addVideo(c);
+    else addEmbed(c);
+  });
+  $("iframe[src], iframe[data-src], iframe[data-lazy-src], [data-embed], [data-video], [data-iframe], [data-url]").each((_, el) => {
+    const val = $(el).attr("src") || $(el).attr("data-src") || $(el).attr("data-lazy-src")
+      || $(el).attr("data-embed") || $(el).attr("data-video") || $(el).attr("data-iframe") || $(el).attr("data-url");
+    if (!val) return;
+    if (/\.(m3u8|mp4)(\?|$)/i.test(val)) addVideo(val);
+    else if (/embed|player|watch|stream|play|vid/i.test(val)) addEmbed(val);
+  });
 
-  const directRegex = /https?:\/\/[^\s"'<>]+?\.(?:m3u8|mp4)(?:\?[^\s"'<>]*)?/gi;
+  // Scan scripts/HTML for escaped or plain .m3u8 / .mp4 URLs
+  const unescapedHtml = html.replace(/\\\//g, "/");
+  const directRegex = /https?:\/\/[^\s"'<>\\]+?\.(?:m3u8|mp4)(?:\?[^\s"'<>\\]*)?/gi;
   let m;
-  while ((m = directRegex.exec(html)) !== null) {
+  while ((m = directRegex.exec(unescapedHtml)) !== null) {
     addVideo(m[0]);
-    if (videos.length >= 15) break;
+    if (videos.length >= 25) break;
   }
+
+  // Sort so full HLS/HD videos are always first and short preview clips are last
+  videos.sort((a, b) => scoreVideoCandidate(b) - scoreVideoCandidate(a));
 
   return {
     title: $("title").first().text().trim(),
