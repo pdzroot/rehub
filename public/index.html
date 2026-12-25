@@ -142,18 +142,14 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
   </div>
 </section>
 
-<!-- YOUTUBE-STYLE WATCH VIEW -->
+<!-- IN-APP BROWSER / WATCH VIEW -->
 <div id="playerModal" class="player-modal">
   <div class="pm-head">
     <button class="pm-back" id="pmClose" aria-label="Back">← Back</button>
     <div class="pm-title-top" id="pmTitle">Now Playing</div>
+    <a class="pm-back" id="pmOpenExt" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:none">↗</a>
   </div>
-  <div class="pm-frame" id="pmFrame"></div>
-  <div class="pm-details">
-    <div class="pm-vtitle" id="pmVTitle"></div>
-  </div>
-  <div class="pm-next-head">Up Next</div>
-  <div class="pm-next-list" id="pmNextList"></div>
+  <div class="pm-frame" id="pmFrame" style="flex:1;height:calc(100vh - 64px);aspect-ratio:auto"></div>
 </div>
 
 <!-- BOTTOM TASKBAR -->
@@ -322,32 +318,16 @@ function mountStream(container, url, { loop = false, cover = false, fallbackUrl 
   }
 }
 
-// YouTube-style Watch Player (with Up Next list below)
-window.openPlayer = async (url, title, poster = "", pushHist = true) => {
+// In-app browser view: opens the video/site directly inside this app
+window.openPlayer = (url, title, poster = "", pushHist = true) => {
   addHistory({ url, title, poster });
   if (pushHist) history.pushState({ player: true }, "", "#watch");
   $("playerModal").classList.add("active");
-  $("playerModal").scrollTop = 0;
-  $("pmTitle").textContent = "Now Playing";
-  $("pmVTitle").textContent = title || "Video";
-  $("pmFrame").innerHTML = `<div style="color:#cbd5e1">Loading stream...</div>`;
-  renderUpNext(url);
+  $("pmTitle").textContent = title || "Video";
+  const ext = $("pmOpenExt");
+  if (ext) { ext.href = url; ext.style.display = "inline-block"; }
+  $("pmFrame").innerHTML = `<iframe src="${esc(url)}" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#0a0b10"></iframe>`;
   updateTgBackButton();
-  try {
-    const r = await fetch("/api/play?url=" + encodeURIComponent(url));
-    const d = await r.json();
-    const srcs = Array.isArray(d.sources) ? d.sources : [];
-    const best = srcs.find(s => !s.isPreview) || srcs[0];
-    if (best?.url) {
-      mountStream($("pmFrame"), best.url, { fallbackUrl: d.embedUrl || url });
-    } else if (d.embedUrl) {
-      $("pmFrame").innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture"></iframe>`;
-    } else {
-      $("pmFrame").innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#0a0b10;color:#e2e8f0;padding:16px;text-align:center"><div>Direct stream is not available for this video.</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ Open Player</a></div>`;
-    }
-  } catch {
-    $("pmFrame").innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#0a0b10;color:#e2e8f0;padding:16px;text-align:center"><div>Could not load stream inside player.</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ Open Player</a></div>`;
-  }
 };
 $("pmClose").onclick = () => {
   if (location.hash === "#watch") history.back();
