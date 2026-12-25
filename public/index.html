@@ -19,14 +19,22 @@ body{margin:0;background:#0a0b10;color:#f1f5f9;font:14px system-ui,-apple-system
 .view.active{display:block}
 .view.reels-view{padding:0;max-width:520px}
 
-/* Player modal */
-.player-modal{position:fixed;inset:0;z-index:200;background:#000;display:none;flex-direction:column}
+/* YouTube-style Watch Modal */
+.player-modal{position:fixed;inset:0;z-index:200;background:#0a0b10;display:none;flex-direction:column;overflow-y:auto}
 .player-modal.active{display:flex}
-.pm-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#0f1118;border-bottom:1px solid #232836}
-.pm-title{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-.pm-close{background:#232836;color:#fff;border:0;border-radius:999px;width:32px;height:32px;font-size:18px;cursor:pointer}
-.pm-frame{flex:1;width:100%;background:#000;display:flex;align-items:center;justify-content:center}
+.pm-head{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(10,11,16,.95);backdrop-filter:blur(12px);border-bottom:1px solid #232836}
+.pm-back{background:#1c2130;color:#fff;border:0;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}
+.pm-title-top{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.pm-frame{width:100%;aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .pm-frame video,.pm-frame iframe{width:100%;height:100%;border:0;display:block}
+.pm-details{padding:12px 14px;border-bottom:1px solid #1e2230}
+.pm-vtitle{font-size:16px;font-weight:800;line-height:1.35}
+.pm-next-head{padding:12px 14px 6px;font-weight:800;font-size:14px;color:#e2e8f0}
+.pm-next-list{display:flex;flex-direction:column;gap:10px;padding:6px 14px 32px}
+.pm-next-item{display:flex;gap:10px;background:#12151e;border:1px solid rgba(255,255,255,.06);border-radius:12px;overflow:hidden;cursor:pointer}
+.pm-next-item img{width:128px;height:74px;object-fit:cover;flex-shrink:0;background:#1e1b4b}
+.pm-next-item .ni-ph{width:128px;height:74px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:#1e1b4b;font-size:22px}
+.pm-next-item .ni-title{padding:8px 8px 8px 0;font-size:12px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* YouTube-style Home Feed */
 .yt-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
@@ -144,13 +152,18 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
   </div>
 </section>
 
-<!-- FULLSCREEN PLAYER MODAL -->
+<!-- YOUTUBE-STYLE WATCH VIEW -->
 <div id="playerModal" class="player-modal">
   <div class="pm-head">
-    <div class="pm-title" id="pmTitle">Playing...</div>
-    <button class="pm-close" id="pmClose" aria-label="Close">×</button>
+    <button class="pm-back" id="pmClose" aria-label="Back">← Back</button>
+    <div class="pm-title-top" id="pmTitle">Now Playing</div>
   </div>
   <div class="pm-frame" id="pmFrame"></div>
+  <div class="pm-details">
+    <div class="pm-vtitle" id="pmVTitle"></div>
+  </div>
+  <div class="pm-next-head">Up Next</div>
+  <div class="pm-next-list" id="pmNextList"></div>
 </div>
 
 <!-- BOTTOM TASKBAR -->
@@ -228,24 +241,81 @@ $("clearHistBtn").onclick = () => {
   renderHistory();
 };
 
-// Tabs
+// Tabs + Back button support
+function switchTab(t, push = true) {
+  document.querySelectorAll(".tb-btn").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  const btn = document.querySelector(`.tb-btn[data-tab="${t}"]`);
+  if (btn) btn.classList.add("active");
+  const view = $("view-" + t);
+  if (view) view.classList.add("active");
+  if (t === "profile") { renderHistory(); loadSources(); }
+  if (push && location.hash !== "#" + t) {
+    history.pushState({ tab: t }, "", "#" + t);
+  }
+  updateTgBackButton();
+}
 document.querySelectorAll(".tb-btn").forEach(btn => {
-  btn.onclick = () => {
-    const t = btn.dataset.tab;
-    document.querySelectorAll(".tb-btn").forEach(b => b.classList.remove("active"));
-    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-    btn.classList.add("active");
-    $("view-" + t).classList.add("active");
-    if (t === "profile") { renderHistory(); loadSources(); }
-  };
+  btn.onclick = () => switchTab(btn.dataset.tab);
 });
 
-// Player
-window.openPlayer = async (url, title, poster = "") => {
+function closePlayerOnly() {
+  $("playerModal").classList.remove("active");
+  $("pmFrame").innerHTML = "";
+  updateTgBackButton();
+}
+
+function updateTgBackButton() {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg || !tg.BackButton) return;
+  const playerOpen = $("playerModal").classList.contains("active");
+  const onHome = $("view-home").classList.contains("active");
+  if (playerOpen || !onHome) tg.BackButton.show();
+  else tg.BackButton.hide();
+}
+
+window.addEventListener("popstate", () => {
+  if ($("playerModal").classList.contains("active")) {
+    closePlayerOnly();
+    return;
+  }
+  const h = (location.hash || "#home").replace("#", "");
+  if (["home", "reels", "profile"].includes(h)) switchTab(h, false);
+  else switchTab("home", false);
+});
+
+if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.BackButton) {
+  window.Telegram.WebApp.BackButton.onClick(() => {
+    if ($("playerModal").classList.contains("active")) history.back();
+    else if (!$("view-home").classList.contains("active")) switchTab("home");
+  });
+}
+
+function renderUpNext(currentUrl) {
+  const others = allVideos.filter(v => v.url !== currentUrl).slice(0, 15);
+  $("pmNextList").innerHTML = others.length
+    ? others.map(it => `
+      <div class="pm-next-item" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">
+        ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy">` : `<div class="ni-ph">🎬</div>`}
+        <div class="ni-title">${esc(it.title)}</div>
+      </div>`).join("")
+    : `<div style="color:#94a3b8;font-size:12px">No more videos right now.</div>`;
+  $("pmNextList").querySelectorAll(".pm-next-item").forEach(el => {
+    el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster, false);
+  });
+}
+
+// YouTube-style Watch Player (with Up Next list below)
+window.openPlayer = async (url, title, poster = "", pushHist = true) => {
   addHistory({ url, title, poster });
+  if (pushHist) history.pushState({ player: true }, "", "#watch");
   $("playerModal").classList.add("active");
-  $("pmTitle").textContent = title || "Playing...";
+  $("playerModal").scrollTop = 0;
+  $("pmTitle").textContent = "Now Playing";
+  $("pmVTitle").textContent = title || "Video";
   $("pmFrame").innerHTML = `<div style="color:#cbd5e1">Loading stream...</div>`;
+  renderUpNext(url);
+  updateTgBackButton();
   try {
     const r = await fetch("/api/play?url=" + encodeURIComponent(url));
     const d = await r.json();
@@ -263,16 +333,16 @@ window.openPlayer = async (url, title, poster = "") => {
   }
 };
 $("pmClose").onclick = () => {
-  $("playerModal").classList.remove("active");
-  $("pmFrame").innerHTML = "";
+  if (location.hash === "#watch") history.back();
+  else closePlayerOnly();
 };
 
-// Render Home & Reels
+// Render Home & Reels (website/source names hidden)
 function renderFeeds(items) {
   allVideos = items;
   $("statVideos").textContent = items.length;
   if (!items.length) {
-    $("homeFeed").innerHTML = `<div class="empty">No videos found. Add links in GitHub <code>data/sources.txt</code> or Profile tab.</div>`;
+    $("homeFeed").innerHTML = `<div class="empty">No videos found right now.</div>`;
     $("reelsFeed").innerHTML = `<div class="empty">No reels available right now.</div>`;
     return;
   }
@@ -284,7 +354,6 @@ function renderFeeds(items) {
       </div>
       <div class="yt-info">
         <div class="yt-title">${esc(it.title)}</div>
-        <div class="yt-meta"><span class="pill">${esc(it.source)}</span><span>Tap to play</span></div>
       </div>
     </div>`).join("");
   $("homeFeed").querySelectorAll(".yt-card").forEach(el => {
@@ -299,7 +368,6 @@ function renderFeeds(items) {
       <div class="reel-info">
         <div class="reel-title">${esc(it.title)}</div>
         <div class="reel-actions">
-          <span class="pill">${esc(it.source)}</span>
           <button class="btn" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">Watch Full</button>
         </div>
       </div>
