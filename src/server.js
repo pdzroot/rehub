@@ -146,10 +146,19 @@ app.delete("/api/sources/:id", handleDelete);
 
 app.get("/api/videos", async (req, res) => {
   const country = String(req.query.country || "all").trim().toLowerCase();
+  res.setHeader("Cache-Control", "no-store");
   try {
     const enabled = readData().sources.filter((s) => s.enabled);
     const result = await browseSources(enabled, country);
-    res.json({ country, count: result.length, results: result });
+    // Keep top items fresh on reload by lightly shuffling items with posters
+    const withPoster = result.filter((r) => r.poster);
+    const withoutPoster = result.filter((r) => !r.poster);
+    for (let i = withPoster.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [withPoster[i], withPoster[j]] = [withPoster[j], withPoster[i]];
+    }
+    const fresh = [...withPoster, ...withoutPoster];
+    res.json({ country, count: fresh.length, results: fresh });
   } catch (e) {
     res.status(502).json({ error: "Failed to load videos", detail: e.message });
   }
