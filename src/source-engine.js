@@ -37,9 +37,20 @@ function getLinks(html, pageUrl, source, query) {
     try { url = new URL(href, pageUrl).href; } catch { return; }
     if (!/^https?:/.test(url)) return;
     if (q && !(title.toLowerCase().includes(q) || url.toLowerCase().includes(q))) return;
-    const rawImg = $(el).find("img").attr("src") || $(el).find("img").attr("data-src") || "";
+    const img = $(el).find("img").first();
+    let rawImg = img.attr("data-src") || img.attr("data-original") || img.attr("data-lazy-src")
+      || img.attr("data-thumb") || img.attr("data-poster") || img.attr("src") || "";
+    if (!rawImg || /^data:image/i.test(rawImg)) {
+      const srcset = img.attr("srcset") || img.attr("data-srcset") || "";
+      if (srcset) rawImg = srcset.split(",")[0].trim().split(/\s+/)[0] || "";
+    }
+    if (!rawImg) {
+      const bg = $(el).attr("style") || $(el).find("[style*='background']").attr("style") || "";
+      const bgMatch = bg.match(/url\(['"]?([^'")]+)['"]?\)/i);
+      if (bgMatch) rawImg = bgMatch[1];
+    }
     let poster = "";
-    if (rawImg) {
+    if (rawImg && !/^data:image/i.test(rawImg)) {
       try { poster = new URL(rawImg, pageUrl).href; } catch {}
     }
     out.push({ title: title.slice(0, 120), url, poster, source: source.domain, sourceId: source.id });
