@@ -408,16 +408,7 @@ async function startBot(getSourcesFn) {
     ],
   });
 
-  // Add permanent "Open ReHub" menu button next to chat input bar (requires HTTPS WEB_APP_URL)
-  if (WEB_APP_URL) {
-    await tgCall("setChatMenuButton", {
-      menu_button: {
-        type: "web_app",
-        text: "Open ReHub",
-        web_app: { url: WEB_APP_URL },
-      },
-    });
-  }
+  // Do NOT call setChatMenuButton here so @BotFather's saved menu button URL is never overwritten.
 
   pollLoop(getSourcesFn, 0);
 }
