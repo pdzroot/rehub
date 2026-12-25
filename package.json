@@ -1,7 +1,7 @@
 {
   "name": "video-source-hub",
-  "version": "1.2.0",
-  "description": "Configurable multi-site video source API with PostgreSQL & file persistence",
+  "version": "1.3.0",
+  "description": "Multi-site video source API reading line-by-line links from GitHub data/sources.txt",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -14,7 +14,6 @@
     "cheerio": "^1.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "pg": "^8.13.1"
+    "express": "^4.21.2"
   }
 }
