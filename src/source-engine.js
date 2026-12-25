@@ -227,21 +227,30 @@ async function extractPlayable(url) {
 }
 
 async function browseSingleSource(source) {
-  try {
-    const html = await fetchHtml(source.baseUrl);
-    const links = getLinks(html, source.baseUrl, source, "");
-    const filtered = links.filter((l) => {
-      const u = l.url.toLowerCase();
-      const t = l.title.toLowerCase();
-      if (t.length < 3) return false;
-      if (/\/(login|signin|signup|register|privacy|terms|contact|about|dmca|faq|cookie|tag\/|category\/|author\/)/i.test(u)) return false;
-      if (u === source.baseUrl || u === source.baseUrl + "/") return false;
-      return true;
-    });
-    return filtered.slice(0, 20);
-  } catch {
-    return [];
-  }
+  const candidates = [
+    source.baseUrl,
+    `${source.baseUrl}/?orderby=date`,
+    `${source.baseUrl}/latest`,
+    `${source.baseUrl}/page/2/`,
+  ];
+  const collected = [];
+  await Promise.all(
+    candidates.map(async (pageUrl) => {
+      try {
+        const html = await fetchHtml(pageUrl);
+        const links = getLinks(html, pageUrl, source, "");
+        for (const l of links) {
+          const u = l.url.toLowerCase();
+          const t = l.title.toLowerCase();
+          if (t.length < 3) continue;
+          if (/\/(login|signin|signup|register|privacy|terms|contact|about|dmca|faq|cookie|tag\/|category\/|author\/)/i.test(u)) continue;
+          if (u === source.baseUrl || u === source.baseUrl + "/") continue;
+          collected.push(l);
+        }
+      } catch {}
+    })
+  );
+  return [...new Map(collected.map((x) => [x.url, x])).values()].slice(0, 80);
 }
 
 async function browseSources(sources, country = "all") {
