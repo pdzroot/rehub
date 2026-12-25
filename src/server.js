@@ -121,13 +121,15 @@ app.delete("/api/admin/sources/:id", handleDelete);
 app.delete("/api/sources/:id", handleDelete);
 
 // Public API for apps/websites: search across all enabled saved sources
+// Supports optional ?country=all|in|jp|us|uk to boost/rank best matches on top
 app.get("/api/search", async (req, res) => {
   const q = String(req.query.q || "").trim();
+  const country = String(req.query.country || "all").trim().toLowerCase();
   if (!q) return res.status(400).json({ error: "Use /api/search?q=anime-title" });
   try {
     const enabled = readData().sources.filter((s) => s.enabled);
-    const result = await searchSources(enabled, q);
-    res.json({ query: q, count: result.length, results: result });
+    const result = await searchSources(enabled, q, country);
+    res.json({ query: q, country, count: result.length, results: result });
   } catch (e) {
     res.status(502).json({ error: "Search failed", detail: e.message });
   }
