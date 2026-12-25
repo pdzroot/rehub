@@ -20,22 +20,26 @@ body{margin:0;background:#0a0b10;color:#f1f5f9;font:14px system-ui,-apple-system
 .view.active{display:block}
 .view.reels-view{padding:0;max-width:520px}
 
-/* YouTube-style Watch Modal */
+/* YouTube-style Watch Page */
 .player-modal{position:fixed;inset:0;z-index:200;background:#0a0b10;display:none;flex-direction:column;overflow-y:auto}
 .player-modal.active{display:flex}
-.pm-head{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 14px 12px;background:rgba(10,11,16,.96);backdrop-filter:blur(14px);border-bottom:1px solid #232836}
+.pm-head{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 14px 10px;background:rgba(10,11,16,.97);backdrop-filter:blur(14px);border-bottom:1px solid #1f2433}
 .pm-back{background:#1c2130;color:#fff;border:0;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}
-.pm-title-top{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-.pm-frame{width:100%;aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.pm-title-top{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;color:#cbd5e1}
+.pm-frame{position:sticky;top:calc(max(14px,env(safe-area-inset-top)) + 44px);z-index:15;width:100%;aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 6px 20px rgba(0,0,0,.6)}
 .pm-frame video,.pm-frame iframe{width:100%;height:100%;border:0;display:block}
-.pm-details{padding:12px 14px;border-bottom:1px solid #1e2230}
-.pm-vtitle{font-size:16px;font-weight:800;line-height:1.35}
-.pm-next-head{padding:12px 14px 6px;font-weight:800;font-size:14px;color:#e2e8f0}
-.pm-next-list{display:flex;flex-direction:column;gap:10px;padding:6px 14px 32px}
-.pm-next-item{display:flex;gap:10px;background:#12151e;border:1px solid rgba(255,255,255,.06);border-radius:12px;overflow:hidden;cursor:pointer}
-.pm-next-item img{width:128px;height:74px;object-fit:cover;flex-shrink:0;background:#1e1b4b}
-.pm-next-item .ni-ph{width:128px;height:74px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:#1e1b4b;font-size:22px}
-.pm-next-item .ni-title{padding:8px 8px 8px 0;font-size:12px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pm-details{padding:14px;border-bottom:1px solid #1e2230;background:#0a0b10}
+.pm-vtitle{font-size:16px;font-weight:800;line-height:1.35;color:#f8fafc}
+.pm-next-head{padding:14px 14px 8px;font-weight:800;font-size:15px;color:#f1f5f9;display:flex;align-items:center;gap:8px}
+.pm-next-head::before{content:"";width:4px;height:16px;border-radius:99px;background:linear-gradient(180deg,#a855f7,#ec4899)}
+.pm-next-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;padding:4px 14px 36px}
+.pm-next-item{background:#12151e;border:1px solid rgba(255,255,255,.07);border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .15s,border-color .15s}
+.pm-next-item:hover{transform:translateY(-2px);border-color:#7c4dff}
+.ni-thumb{position:relative;width:100%;aspect-ratio:16/9;background:linear-gradient(135deg,#1e1b4b,#0f172a);display:flex;align-items:center;justify-content:center;overflow:hidden;color:#a78bfa;font-size:28px}
+.ni-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.ni-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);color:#fff;font-size:28px}
+.ni-body{padding:10px 12px}
+.ni-title{font-size:14px;font-weight:700;line-height:1.35;color:#f1f5f9;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* YouTube-style Home Feed */
 .yt-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
@@ -276,8 +280,13 @@ function renderUpNext(currentUrl) {
   $("pmNextList").innerHTML = others.length
     ? others.map(it => `
       <div class="pm-next-item" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">
-        ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy">` : `<div class="ni-ph">🎬</div>`}
-        <div class="ni-title">${esc(it.title)}</div>
+        <div class="ni-thumb">
+          ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy" onerror="this.remove()">` : `<span>🎬</span>`}
+          <div class="ni-play">▶</div>
+        </div>
+        <div class="ni-body">
+          <div class="ni-title">${esc(it.title)}</div>
+        </div>
       </div>`).join("")
     : `<div style="color:#94a3b8;font-size:12px">No more videos right now.</div>`;
   $("pmNextList").querySelectorAll(".pm-next-item").forEach(el => {
