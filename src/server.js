@@ -3,7 +3,7 @@ const express = require("express");
 const cors = require("cors");
 const fs = require("fs");
 const path = require("path");
-const { searchSources, inspectPage, extractPlayable, testSource } = require("./source-engine");
+const { searchSources, browseSources, inspectPage, extractPlayable, testSource } = require("./source-engine");
 const { startBot, getBotStatus } = require("./bot");
 
 const app = express();
@@ -143,6 +143,17 @@ function handleDelete(req, res) {
 
 app.delete("/api/admin/sources/:id", handleDelete);
 app.delete("/api/sources/:id", handleDelete);
+
+app.get("/api/videos", async (req, res) => {
+  const country = String(req.query.country || "all").trim().toLowerCase();
+  try {
+    const enabled = readData().sources.filter((s) => s.enabled);
+    const result = await browseSources(enabled, country);
+    res.json({ country, count: result.length, results: result });
+  } catch (e) {
+    res.status(502).json({ error: "Failed to load videos", detail: e.message });
+  }
+});
 
 app.get("/api/search", async (req, res) => {
   const q = String(req.query.q || "").trim();
