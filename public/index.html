@@ -64,7 +64,7 @@ code{background:#0b1019;padding:3px 7px;border-radius:6px;color:#d8b4fe;font-siz
       <button class="secondary" id="refreshBtn">Refresh</button>
     </div>
     <label for="testQuery">Test Search Keyword (used when clicking Test)</label>
-    <input id="testQuery" value="naruto" placeholder="e.g. naruto, one piece">
+    <input id="testQuery" value="" placeholder="Enter keyword to test (e.g. movie, ep 1)">
     <div id="list" style="margin-top:12px">Loading…</div>
     <div id="testOut" class="status" style="display:none"></div>
   </section>
@@ -86,7 +86,7 @@ code{background:#0b1019;padding:3px 7px;border-radius:6px;color:#d8b4fe;font-siz
     <h2 style="margin:0 0 6px;font-size:18px">Search &amp; Play Tester</h2>
     <p style="margin-bottom:8px;font-size:13px">Results from all saved websites are combined &amp; best videos appear on top.</p>
     <div class="row">
-      <input id="searchQ" placeholder="Search across all saved websites (e.g. Naruto)" style="flex:1;min-width:180px">
+      <input id="searchQ" placeholder="Search across all saved websites..." style="flex:1;min-width:180px">
       <select id="countrySel" style="background:#0e1420;color:#fff;border:1px solid #3f4b66;border-radius:10px;padding:11px 10px;font:inherit">
         <option value="all">All Countries</option>
         <option value="in">India (Hindi/Regional)</option>
@@ -117,9 +117,9 @@ const $ = id => document.getElementById(id);
 const origin = window.location.origin;
 const STORE_KEY = "rehub_saved_domains_v1";
 $("apiSources").textContent = `GET ${origin}/api/sources`;
-$("apiSearch").textContent = `GET ${origin}/api/search?q=naruto&country=in`;
-$("apiPlay").textContent = `GET ${origin}/api/play?url=https://example.com/episode-1`;
-$("apiTest").textContent = `GET ${origin}/api/source/SOURCE_ID/test?q=naruto`;
+$("apiSearch").textContent = `GET ${origin}/api/search?q=KEYWORD&country=in`;
+$("apiPlay").textContent = `GET ${origin}/api/play?url=https://example.com/video-page`;
+$("apiTest").textContent = `GET ${origin}/api/source/SOURCE_ID/test?q=KEYWORD`;
 
 function getLocalDomains() {
   try {
@@ -239,7 +239,7 @@ window.removeSource = async (id, domain) => {
 };
 
 window.testOne = async id => {
-  const q = $("testQuery").value.trim() || "naruto";
+  const q = $("testQuery").value.trim() || "video";
   const badgeBox = $("badge-" + id);
   const out = $("testOut");
   badgeBox.innerHTML = `<span class="badge">Testing...</span>`;
@@ -312,8 +312,8 @@ window.tryPlay = async (url, title) => {
       $("playerMeta").textContent = "Playing embed: " + title;
       $("playerWrap").innerHTML = `<iframe src="${esc(eUrl)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
     } else {
-      $("playerMeta").textContent = "No direct stream found — try opening original page";
-      $("playerWrap").innerHTML = `<div style='display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:100%;color:#e2e8f0;padding:16px;text-align:center'><div>This website uses a protected player. Open it directly:</div><a href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="background:#7c4dff;color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:700">Open Original Page ↗</a></div>`;
+      $("playerMeta").textContent = "Playing inside built-in frame: " + title;
+      $("playerWrap").innerHTML = `<iframe src="${esc(url)}" sandbox="allow-scripts allow-same-origin allow-forms" allowfullscreen allow="autoplay; fullscreen"></iframe>`;
     }
   } catch (e) {
     $("playerWrap").textContent = "Play error: " + e.message;
