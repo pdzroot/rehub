@@ -226,7 +226,33 @@ async function extractPlayable(url) {
   };
 }
 
-async function testSource(source, query = "naruto") {
+async function browseSingleSource(source) {
+  try {
+    const html = await fetchHtml(source.baseUrl);
+    const links = getLinks(html, source.baseUrl, source, "");
+    const filtered = links.filter((l) => {
+      const u = l.url.toLowerCase();
+      const t = l.title.toLowerCase();
+      if (t.length < 3) return false;
+      if (/\/(login|signin|signup|register|privacy|terms|contact|about|dmca|faq|cookie|tag\/|category\/|author\/)/i.test(u)) return false;
+      if (u === source.baseUrl || u === source.baseUrl + "/") return false;
+      return true;
+    });
+    return filtered.slice(0, 20);
+  } catch {
+    return [];
+  }
+}
+
+async function browseSources(sources, country = "all") {
+  const all = await Promise.all(sources.map((s) => browseSingleSource(s)));
+  const unique = [...new Map(all.flat().map((x) => [x.url, x])).values()];
+  return unique
+    .map((item) => ({ ...item, score: scoreResult(item, "", country) }))
+    .sort((a, b) => b.score - a.score);
+}
+
+async function testSource(source, query = "video") {
   const start = Date.now();
   const result = {
     id: source.id,
@@ -275,4 +301,4 @@ async function testSource(source, query = "naruto") {
   return result;
 }
 
-module.exports = { searchSources, inspectPage, extractPlayable, testSource };
+module.exports = { searchSources, browseSources, inspectPage, extractPlayable, testSource };
