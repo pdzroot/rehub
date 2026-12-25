@@ -112,9 +112,49 @@ async function searchSingleSource(source, query) {
   return [];
 }
 
-async function searchSources(sources, query) {
+function scoreResult(item, query, country) {
+  if (item.error) return -100;
+  let score = 0;
+  const title = String(item.title || "").toLowerCase();
+  const url = String(item.url || "").toLowerCase();
+  const domain = String(item.source || "").toLowerCase();
+  const q = String(query || "").toLowerCase().trim();
+  const words = q.split(/\s+/).filter(Boolean);
+
+  if (q && title === q) score += 60;
+  else if (q && title.startsWith(q)) score += 45;
+  else if (q && title.includes(q)) score += 35;
+
+  for (const w of words) {
+    if (title.includes(w)) score += 10;
+    if (url.includes(w)) score += 5;
+  }
+
+  if (item.poster) score += 12;
+  if (/episode|ep[-_\s]?\d|watch|movie|video|hd|1080|720|hindi|dub/i.test(title + " " + url)) score += 15;
+  if (/\.m3u8|\.mp4/i.test(url)) score += 25;
+
+  const c = String(country || "all").toLowerCase();
+  if (c !== "all") {
+    const hints = {
+      in: [".in", "hindi", "india", "desi", "bolly", "tamil", "telugu"],
+      jp: [".jp", "anime", "sub", "raw", "tokyo", "jp"],
+      us: [".com", ".us", "english", "usa"],
+      uk: [".uk", ".co.uk", "british"],
+    };
+    const keys = hints[c] || [c];
+    if (keys.some((k) => domain.includes(k) || title.includes(k) || url.includes(k))) score += 20;
+  }
+
+  return score;
+}
+
+async function searchSources(sources, query, country = "all") {
   const all = await Promise.all(sources.map((s) => searchSingleSource(s, query)));
-  return [...new Map(all.flat().map((x) => [x.url, x])).values()];
+  const unique = [...new Map(all.flat().map((x) => [x.url, x])).values()];
+  return unique
+    .map((item) => ({ ...item, score: scoreResult(item, query, country) }))
+    .sort((a, b) => b.score - a.score);
 }
 
 async function inspectPage(url, source) {
