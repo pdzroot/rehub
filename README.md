@@ -1,47 +1,41 @@
-# Video Source Hub
+# ReHub — Multi-Source Video Hub & Telegram Mini App
 
-A Node.js API with a simple web admin panel to add unlimited source website domains line-by-line.
+ReHub is a fast, lightweight video aggregator, REST API, and Telegram Mini App featuring:
 
-## Add domains
+- **YouTube-style Home Feed** with sticky 16:9 watch player & **Up Next** banner cards
+- **Vertical Reels / Shorts Feed** with inline looping playback
+- **Telegram Mini App Profile** showing Telegram Avatar, Name, `@username`, TG ID, and Watch History
+- **Fresh Video Discovery** that rotates & shuffles latest videos on every reload
+- **No-Admin-Key Setup** powered by a simple line-by-line GitHub file (`data/sources.txt`)
+- **Telegram Bot Integration** with `/start`, `/videos`, `/open`, `Next / Prev` buttons, direct MP4 streaming, and `protect_content` (no forwarding/saving)
 
-Open the hosted site root (`/`) in a browser. Enter the `ADMIN_KEY` configured in your hosting environment and paste:
+## Quick Setup
 
+### 1. Add Sources
+Edit `data/sources.txt` on GitHub and add one domain or URL per line:
 ```text
-shagn.com
 example.com
-example.in
-example.net
+https://another-site.in
 ```
 
-Press **Add all websites**. It normalizes bare domains to HTTPS, skips duplicates, and shows invalid entries.
+### 2. Environment Variables (Railway / Render)
+| Variable | Description |
+| --- | --- |
+| `PORT` | Server port (default: `3000`) |
+| `BOT_TOKEN` | Telegram bot token from `@BotFather` |
+| `WEB_APP_URL` | Your deployed HTTPS URL (e.g. `https://rehub.up.railway.app`) |
+| `REQUEST_TIMEOUT_MS` | Upstream fetch timeout in ms (default: `12000`) |
 
-## Local run
+### 3. API Endpoints
+- `GET /api/health` — Server & bot health status
+- `GET /api/videos` — Fresh shuffled videos from all enabled sources
+- `GET /api/search?q=<keyword>&country=<all|in|jp|us|uk>` — Ranked combined search
+- `GET /api/play?url=<encodedUrl>` — Extract direct `.m3u8` / `.mp4` or embed URL
+- `GET /api/sources` — List configured sources
+- `GET /api/bot/status` — Check Telegram bot connection status
 
-1. Install Node.js 20+.
-2. Copy `.env.example` to `.env` and set a strong `ADMIN_KEY`.
-3. `npm install`
-4. `npm start`
-5. Visit `http://localhost:3000`
-
-## API endpoints
-
-- `GET /api/health`
-- `GET /api/sources`
-- `GET /api/search?q=Naruto`
-- `GET /api/source/:id/inspect`
-- `POST /api/admin/sources/bulk` (header `x-admin-key`, JSON body `{ "domains": "domain1.com\\ndomain2.net" }`)
-- `PATCH /api/admin/sources/:id` (header `x-admin-key`, body `{ "enabled": false }`)
-- `DELETE /api/admin/sources/:id` (header `x-admin-key`)
-
-## Deploy
-
-### Railway / Render / Vercel / Cloudflare
-
-- **Railway or Render:** straightforward Node service deployment. Set `ADMIN_KEY`, `CORS_ORIGINS`, start command `npm start`.
-- **Vercel:** can host Node serverless APIs, but this Express `listen()` app and local JSON storage should be adapted to Vercel functions plus external database.
-- **Cloudflare Pages/Workers:** this Node/Express app cannot be deployed unchanged; rewrite for Workers runtime and use external storage (KV/D1).
-- Add a persistent disk/volume on hosts that support it, or switch `data/sources.json` to PostgreSQL/SQLite hosted storage. Free hosting may sleep, limit requests, or reset local files on redeploy.
-
-## What it does / does not do
-
-It stores an unlimited list of domains and offers generic homepage link inspection and text matching. A domain alone does not reveal the site's internal anime search route, episode structure, video host, or media URL. For real anime/episode/video discovery, build a source-specific adapter per site and only access content with permission. It does not bypass logins, DRM, anti-bot systems, or access restrictions.
+## Run Locally
+```bash
+npm install
+npm start
+```
