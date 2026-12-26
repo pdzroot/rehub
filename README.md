@@ -23,7 +23,10 @@ Keep `SOURCES_KEY` unchanged: codes made with one key can't be read with another
 | `PORT` | Server port (default: `3000`) |
 | `SOURCES_KEY` | Secret that encrypts the source links |
 | `BOT_TOKEN` | Telegram bot token from `@BotFather` |
+| `APP_URL` | Address the bot's **Open** menu button uses (default: `https://husantub.up.railway.app`) |
 | `REQUEST_TIMEOUT_MS` | Upstream fetch timeout in ms (default: `12000`) |
+
+The bot's menu button says **Open** and opens the app. To change its text or link, use `@BotFather`: `/mybots` → your bot → **Bot Settings** → **Menu Button**. The bot keeps what you set there.
 
 ### 3. API Endpoints
 - `GET /api/health` — Server & bot health status
