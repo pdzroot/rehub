@@ -100,6 +100,13 @@ button:active,.action:active,.yt-card:active{transform:scale(.97)}
 .taskbar{left:14px;right:14px;bottom:max(10px,env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:8px 6px;border-radius:999px;background:rgba(30,32,48,.55);backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);border:1px solid var(--edge);box-shadow:var(--shine)}
 body{padding-bottom:96px}
 .pm-frame{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.quality{display:flex;gap:8px;overflow-x:auto;padding:0 0 10px;scrollbar-width:none}
+.quality:empty{display:none}
+.quality button{flex:0 0 auto;min-height:34px;padding:6px 14px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:#cbd5e1;font:700 12px system-ui,sans-serif;cursor:pointer}
+.quality button[aria-pressed="true"]{background:#7c4dff;color:#fff}
+.gate{position:fixed;inset:0;z-index:400;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#0a0b10}
+.gate.active{display:flex}
+.gate .btn{width:100%;max-width:280px;min-height:44px}
 .speed-badge,.toast{position:absolute;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font-weight:800;font-size:13px;color:#fff;background:rgba(20,22,34,.6);border:1px solid var(--edge);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);pointer-events:none;white-space:nowrap}
 .speed-badge{top:10px;z-index:3}
 .toast{position:fixed;bottom:110px;z-index:300;display:none}
@@ -161,6 +168,7 @@ body{padding-bottom:96px}
   </div>
   <div class="pm-body">
     <div class="pm-vtitle" id="pmTitle"></div>
+    <div class="quality" id="pmQuality" aria-label="Video quality"></div>
     <div class="actions">
       <button class="action" id="pmSave" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Save</span></button>
       <button class="action" id="pmShare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg>Share</button>
@@ -172,6 +180,14 @@ body{padding-bottom:96px}
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div class="gate" id="gate" role="dialog" aria-modal="true">
+  <div style="font-size:42px">🔒</div>
+  <b id="gateTitle" style="font-size:18px"></b>
+  <div id="gateText" style="color:#94a3b8"></div>
+  <button class="btn" id="gateOpen"></button>
+  <button class="btn sec" id="gateCheck">Maine join kar liya</button>
+</div>
 
 <!-- BOTTOM TASKBAR -->
 <nav class="taskbar" aria-label="Bottom Navigation">
@@ -194,6 +210,35 @@ let allVideos = [];
 function esc(s) {
   return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
+
+// Every API call carries Telegram's signed user data, for the channel check.
+let gateLink = "";
+async function api(path, opts = {}) {
+  const initData = window.Telegram?.WebApp?.initData || "";
+  const r = await fetch(path, { ...opts, headers: { ...opts.headers, "X-Telegram-Init-Data": initData } });
+  if (r.status === 403) {
+    const d = await r.clone().json().catch(() => ({}));
+    if (d.join) showGate(d);
+  }
+  return r;
+}
+function showGate({ join, inTelegram, bot }) {
+  gateLink = inTelegram ? join : bot || join;
+  $("gateTitle").textContent = inTelegram ? "Pehle channel join karo" : "Telegram bot me kholo";
+  $("gateText").textContent = inTelegram ? "Videos dekhne ke liye hamara channel join karna zaroori hai." : "Yeh app sirf hamare Telegram bot ke andar chalti hai.";
+  $("gateOpen").textContent = inTelegram ? "📢 Channel join karo" : "Bot kholo";
+  $("gateCheck").style.display = inTelegram ? "" : "none";
+  $("gate").classList.add("active");
+  const video = $("pmFrame").querySelector("video");
+  if (video) video.pause();
+}
+$("gateOpen").onclick = () => {
+  const tg = window.Telegram?.WebApp;
+  if (tg?.initData && /^https:\/\/t\.me\//.test(gateLink)) tg.openTelegramLink(gateLink);
+  else window.open(gateLink, "_blank");
+};
+// Reloading repeats whatever was asked for, including a shared video.
+$("gateCheck").onclick = () => location.reload();
 
 // Telegram Mini App profile init
 (function initTelegram() {
@@ -283,6 +328,7 @@ let playToken = 0;
 
 function clearStage(el) {
   if (el.hls) { el.hls.destroy(); el.hls = null; }
+  if (el === $("pmFrame")) $("pmQuality").innerHTML = "";
   el.innerHTML = "";
 }
 
@@ -428,18 +474,66 @@ function mountStream(container, url, { loop = false, cover = false, fallbackUrl 
   }
 }
 
+// options: [{ label, pick() }]. Nothing is shown when there is no choice.
+function showQualities(options) {
+  const bar = $("pmQuality");
+  bar.innerHTML = options.length > 1
+    ? options.map((o, i) => `<button type="button" aria-pressed="${i === 0}">${esc(o.label)}</button>`).join("")
+    : "";
+  bar.querySelectorAll("button").forEach((button, i) => {
+    button.onclick = () => {
+      bar.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === button));
+      options[i].pick();
+    };
+  });
+}
+
+// A stream carries its own resolutions; otherwise the choice is between files.
+function setupQuality(container, sources, playing) {
+  const files = sources.filter(s => !s.isM3U8);
+  const fileOptions = () => showQualities(files.map((f, i) => ({
+    label: i === 0 ? "High" : i === files.length - 1 ? "Low" : "Medium",
+    pick: () => {
+      const video = container.querySelector("video");
+      if (!video) return;
+      const at = video.currentTime;
+      video.src = f.url;
+      video.addEventListener("loadedmetadata", () => { video.currentTime = at; }, { once: true });
+      video.play().catch(() => {});
+    },
+  })));
+  const hls = container.hls;
+  if (hls) {
+    hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+      const levels = hls.levels
+        .map((l, index) => ({ index, height: l.height, label: l.height ? l.height + "p" : Math.round(l.bitrate / 1000) + " kbps" }))
+        .sort((a, b) => b.height - a.height);
+      if (levels.length < 2) return;
+      showQualities([
+        { label: "Auto", pick: () => { hls.currentLevel = -1; } },
+        ...levels.map(l => ({ label: l.label, pick: () => { hls.currentLevel = l.index; } })),
+      ]);
+    });
+  } else if (!playing.isM3U8) {
+    fileOptions();
+  }
+}
+
 // Play in our own player; the source website itself is never loaded in the app.
 async function playInto(container, url, opts = {}) {
   const token = ++playToken;
   clearStage(container);
   showMessage(container, "Loading...");
   try {
-    const r = await fetch("/api/play?url=" + encodeURIComponent(url));
+    const r = await api("/api/play?url=" + encodeURIComponent(url));
     const d = await r.json();
     if (token !== playToken) return;
     const srcs = Array.isArray(d.sources) ? d.sources : [];
     const best = srcs.find(s => !s.isPreview);
-    if (best) mountStream(container, best.url, { ...opts, fallbackUrl: d.embedUrl });
+    if (best) {
+      mountStream(container, best.url, { ...opts, fallbackUrl: d.embedUrl });
+      setupQuality(container, srcs.filter(s => !s.isPreview), best);
+    }
     else mountEmbed(container, d.embedUrl);
   } catch {
     if (token === playToken) showMessage(container, "Could not load this video.");
@@ -479,7 +573,7 @@ $("pmSave").onclick = () => {
 $("pmShare").onclick = async () => {
   const title = $("pmTitle").textContent;
   try {
-    const r = await fetch("/api/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: playingUrl }) });
+    const r = await api("/api/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: playingUrl }) });
     const { code } = await r.json();
     const query = code ? "v=" + encodeURIComponent(code) : "play=" + encodeURIComponent(playingUrl);
     const link = `${location.origin}/?${query}`;
@@ -497,9 +591,15 @@ $("pmShare").onclick = async () => {
   }
 };
 
-$("pmDownload").onclick = () => {
+$("pmDownload").onclick = async () => {
   const title = $("pmTitle").textContent || "video";
-  const link = `${location.origin}/api/download?url=${encodeURIComponent(playingUrl)}&name=${encodeURIComponent(title)}`;
+  let ticket = "";
+  try {
+    const r = await api("/api/ticket");
+    if (!r.ok) return;
+    ticket = (await r.json()).ticket || "";
+  } catch { return toast("Could not start the download"); }
+  const link = `${location.origin}/api/download?url=${encodeURIComponent(playingUrl)}&name=${encodeURIComponent(title)}&t=${ticket}`;
   const tg = window.Telegram && window.Telegram.WebApp;
   toast("Download starting...");
   // Telegram's in-app browser ignores <a download>; it has its own downloader.
@@ -549,7 +649,7 @@ async function loadVideos(query = "", { quiet = false } = {}) {
   if (!quiet) $("homeFeed").innerHTML = `<div class="empty">Loading...</div>`;
   try {
     const url = query ? `/api/search?q=${encodeURIComponent(query)}` : `/api/videos`;
-    const r = await fetch(url, { cache: "no-store" });
+    const r = await api(url, { cache: "no-store" });
     const d = await r.json();
     if (token !== loadToken) return;
     const valid = (d.results || []).filter(i => !i.error);
@@ -594,7 +694,7 @@ renderSaved();
   if (playUrl) openPlayer(playUrl, "Video");
   const code = p.get("v");
   if (code) {
-    fetch("/api/open?v=" + encodeURIComponent(code))
+    api("/api/open?v=" + encodeURIComponent(code))
       .then(r => r.json())
       .then(d => d.url ? openPlayer(d.url, "Video") : toast(d.error));
   }
