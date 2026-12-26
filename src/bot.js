@@ -227,20 +227,29 @@ const COMMANDS = [
   { command: "videos", description: "Browse or search videos with Next button" },
 ];
 
-// A menu button saved for one chat beats the bot's default, so set it per chat too.
-const menuSetFor = new Set();
+// The mini app the menu button opens until another one is set in BotFather.
+const APP_URL = String(process.env.APP_URL || "https://husantub.up.railway.app").trim();
 
-async function showCommandMenu(chatId) {
-  if (menuSetFor.has(chatId)) return;
-  menuSetFor.add(chatId);
-  await tgCall("setChatMenuButton", { chat_id: chatId, menu_button: { type: "commands" } });
+// A menu button saved for one chat beats BotFather's setting, and older versions
+// saved one for every chat, so put each chat back on the default.
+const menuResetFor = new Set();
+
+async function followDefaultMenu(chatId) {
+  if (menuResetFor.has(chatId)) return;
+  menuResetFor.add(chatId);
+  await tgCall("setChatMenuButton", { chat_id: chatId, menu_button: { type: "default" } });
 }
 
-async function setupCommandMenu() {
+async function setupMenu() {
   await tgCall("setMyCommands", { commands: COMMANDS });
   await tgCall("setMyCommands", { commands: COMMANDS, scope: { type: "all_private_chats" } });
-  await tgCall("setChatMenuButton", { menu_button: { type: "commands" } });
-  const button = await tgCall("getChatMenuButton", {});
+
+  // A mini app button already set (in BotFather or here) is never overwritten.
+  let button = await tgCall("getChatMenuButton", {});
+  if (button?.ok && button.result.type !== "web_app") {
+    await tgCall("setChatMenuButton", { menu_button: { type: "web_app", text: "Open", web_app: { url: APP_URL } } });
+    button = await tgCall("getChatMenuButton", {});
+  }
   botStatus.menuButton = button?.result?.type || null;
   console.log(`[TG Bot] Menu button: ${botStatus.menuButton}`);
 }
@@ -281,7 +290,7 @@ async function handleUpdate(update, getSourcesFn) {
   const msg = update?.message;
   if (!msg || !msg.chat?.id) return;
   const chatId = msg.chat.id;
-  if (msg.chat.type === "private") await showCommandMenu(chatId);
+  if (msg.chat.type === "private") await followDefaultMenu(chatId);
   const rawText = String(msg.text || "").trim();
   // Strip @BotUsername from commands like /start@MyBot
   const cmd = rawText.split(/\s+/)[0].split("@")[0].toLowerCase();
@@ -353,7 +362,7 @@ async function startBot(getSourcesFn) {
   // Remove any old webhook so long-polling receives every /start and /videos message
   await tgCall("deleteWebhook", { drop_pending_updates: false });
 
-  await setupCommandMenu();
+  await setupMenu();
 
   pollLoop(getSourcesFn, 0);
 }
