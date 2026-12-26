@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ReHub — Videos &amp; Reels</title>
+<title>ReHub — Videos</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 <style>
@@ -19,7 +19,6 @@ body{margin:0;background:#0a0b10;color:#f1f5f9;font:14px system-ui,-apple-system
 
 .view{display:none;max-width:960px;margin:0 auto;padding:12px 12px 24px}
 .view.active{display:block}
-.view.reels-view{padding:0;max-width:520px}
 
 /* YouTube-style Watch Page */
 .player-modal{position:fixed;inset:0;z-index:200;background:#0a0b10;display:none;flex-direction:column;overflow-y:auto}
@@ -56,16 +55,6 @@ body{margin:0;background:#0a0b10;color:#f1f5f9;font:14px system-ui,-apple-system
 .yt-meta{margin-top:6px;display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:12px}
 .pill{background:#1f2536;color:#cbd5e1;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
 
-/* Reels vertical snap feed */
-.reels-scroll{height:calc(100vh - 122px);overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none}
-.reels-scroll::-webkit-scrollbar{display:none}
-.reel-item{position:relative;height:calc(100vh - 122px);scroll-snap-align:start;background:#090a0f;display:flex;align-items:center;justify-content:center;overflow:hidden;border-bottom:1px solid #1e2230}
-.reel-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.75}
-.reel-grad{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15) 0%,rgba(0,0,0,.1) 50%,rgba(0,0,0,.88) 100%)}
-.reel-center-play{position:relative;z-index:2;width:68px;height:68px;border-radius:999px;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.45);color:#fff;font-size:26px;cursor:pointer;display:flex;align-items:center;justify-content:center}
-.reel-info{position:absolute;left:14px;right:14px;bottom:18px;z-index:2}
-.reel-title{font-weight:800;font-size:16px;line-height:1.3;margin-bottom:6px;text-shadow:0 2px 10px rgba(0,0,0,.8)}
-.reel-actions{display:flex;gap:8px;align-items:center}
 .btn{border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:12px;color:#fff;background:#7c4dff}
 .btn.sec{background:#232838}
 .btn.danger{background:#be123c}
@@ -113,11 +102,6 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
   <div id="homeFeed" class="yt-feed"><div class="empty">Loading videos...</div></div>
 </section>
 
-<!-- REELS VIEW (Shorts Style) -->
-<section id="view-reels" class="view reels-view">
-  <div id="reelsFeed" class="reels-scroll"><div class="empty">Loading reels...</div></div>
-</section>
-
 <!-- PROFILE VIEW -->
 <section id="view-profile" class="view">
   <div class="card">
@@ -158,10 +142,6 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
   <button class="tb-btn active" data-tab="home">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
     <span>Home</span>
-  </button>
-  <button class="tb-btn" data-tab="reels">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>
-    <span>Reels</span>
   </button>
   <button class="tb-btn" data-tab="profile">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
@@ -238,7 +218,15 @@ function switchTab(t, push = true) {
   updateTgBackButton();
 }
 document.querySelectorAll(".tb-btn").forEach(btn => {
-  btn.onclick = () => switchTab(btn.dataset.tab);
+  btn.onclick = () => {
+    const again = btn.dataset.tab === "home" && btn.classList.contains("active");
+    switchTab(btn.dataset.tab);
+    if (again) {
+      $("searchQ").value = "";
+      window.scrollTo(0, 0);
+      loadVideos();
+    }
+  };
 });
 
 // Embeds may run scripts, but can't open popups or redirect to other apps (streambox:// etc).
@@ -272,7 +260,7 @@ window.addEventListener("popstate", () => {
     return;
   }
   const h = (location.hash || "#home").replace("#", "");
-  if (["home", "reels", "profile"].includes(h)) switchTab(h, false);
+  if (["home", "profile"].includes(h)) switchTab(h, false);
   else switchTab("home", false);
 });
 
@@ -369,13 +357,12 @@ $("pmClose").onclick = () => {
   else closePlayerOnly();
 };
 
-// Render Home & Reels (website/source names hidden)
+// Render Home (website/source names hidden)
 function renderFeeds(items) {
   allVideos = items;
   $("statVideos").textContent = items.length;
   if (!items.length) {
     $("homeFeed").innerHTML = `<div class="empty">No videos found right now.</div>`;
-    $("reelsFeed").innerHTML = `<div class="empty">No reels available right now.</div>`;
     return;
   }
   $("homeFeed").innerHTML = items.map(it => `
@@ -392,56 +379,46 @@ function renderFeeds(items) {
     el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
   });
 
-  $("reelsFeed").innerHTML = items.slice(0, 30).map((it, idx) => `
-    <div class="reel-item" id="reel-${idx}">
-      ${it.poster ? `<img class="reel-bg" src="${esc(it.poster)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
-      <div class="reel-grad"></div>
-      <div class="reel-stage" id="reel-stage-${idx}" style="position:absolute;inset:0;z-index:1;display:none"></div>
-      <button class="reel-center-play" data-idx="${idx}" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">▶</button>
-      <div class="reel-info">
-        <div class="reel-title">${esc(it.title)}</div>
-        <div class="reel-actions">
-          <button class="btn" data-idx="${idx}" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">Play Reel</button>
-        </div>
-      </div>
-    </div>`).join("");
-  $("reelsFeed").querySelectorAll("button[data-url]").forEach(btn => {
-    btn.onclick = async () => {
-      const idx = btn.dataset.idx;
-      const url = btn.dataset.url;
-      const title = btn.dataset.title;
-      const poster = btn.dataset.poster;
-      const stage = $("reel-stage-" + idx);
-      if (!stage) return;
-      // Pause/clear any other open reel stages
-      document.querySelectorAll(".reel-stage").forEach(el => { el.style.display = "none"; clearStage(el); });
-      document.querySelectorAll(".reel-center-play").forEach(el => { el.style.display = "flex"; });
-      stage.style.display = "block";
-      const centerBtn = document.querySelector(`.reel-center-play[data-idx="${idx}"]`);
-      if (centerBtn) centerBtn.style.display = "none";
-      addHistory({ url, title, poster });
-      playInto(stage, url, { loop: true, cover: true });
-    };
-  });
 }
 
-async function loadVideos(query = "") {
-  $("homeFeed").innerHTML = `<div class="empty">Loading...</div>`;
+let currentQuery = "";
+let lastLoaded = 0;
+let loadToken = 0;
+
+// quiet: swap in new videos without blanking the current grid.
+async function loadVideos(query = "", { quiet = false } = {}) {
+  const token = ++loadToken;
+  currentQuery = query;
+  lastLoaded = Date.now();
+  if (!quiet) $("homeFeed").innerHTML = `<div class="empty">Loading...</div>`;
   try {
     const url = query ? `/api/search?q=${encodeURIComponent(query)}` : `/api/videos`;
-    const r = await fetch(url);
+    const r = await fetch(url, { cache: "no-store" });
     const d = await r.json();
+    if (token !== loadToken) return;
     const valid = (d.results || []).filter(i => !i.error);
+    if (quiet && !valid.length) return;
     renderFeeds(valid);
   } catch {
-    $("homeFeed").innerHTML = `<div class="empty">Could not load videos right now.</div>`;
+    if (!quiet && token === loadToken) $("homeFeed").innerHTML = `<div class="empty">Could not load videos right now.</div>`;
   }
 }
+
+// New videos on their own: on returning to the app, and every few minutes while
+// the user is at the top of Home (never under their finger further down).
+function refreshIfStale(maxAgeMs) {
+  if (document.hidden || currentQuery || Date.now() - lastLoaded < maxAgeMs) return;
+  if ($("playerModal").classList.contains("active") || !$("view-home").classList.contains("active")) return;
+  if (window.scrollY > 200) return;
+  loadVideos("", { quiet: true });
+}
+document.addEventListener("visibilitychange", () => refreshIfStale(60 * 1000));
+setInterval(() => refreshIfStale(3 * 60 * 1000), 30 * 1000);
 
 $("searchForm").onsubmit = e => {
   e.preventDefault();
   const q = $("searchQ").value.trim();
-  document.querySelector('.tb-btn[data-tab="home"]').click();
+  switchTab("home");
   loadVideos(q);
 };
 
