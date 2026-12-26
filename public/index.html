@@ -149,7 +149,6 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
   <div class="pm-head">
     <button class="pm-back" id="pmClose" aria-label="Back">← Back</button>
     <div class="pm-title-top" id="pmTitle">Now Playing</div>
-    <a class="pm-back" id="pmOpenExt" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:none">↗</a>
   </div>
   <div class="pm-frame" id="pmFrame" style="flex:1;height:calc(100vh - 64px);aspect-ratio:auto"></div>
 </div>
@@ -242,9 +241,19 @@ document.querySelectorAll(".tb-btn").forEach(btn => {
   btn.onclick = () => switchTab(btn.dataset.tab);
 });
 
+// Embeds may run scripts, but can't open popups or redirect to other apps (streambox:// etc).
+const EMBED_SANDBOX = "allow-scripts allow-same-origin allow-presentation";
+let playToken = 0;
+
+function clearStage(el) {
+  if (el.hls) { el.hls.destroy(); el.hls = null; }
+  el.innerHTML = "";
+}
+
 function closePlayerOnly() {
+  playToken++;
   $("playerModal").classList.remove("active");
-  $("pmFrame").innerHTML = "";
+  clearStage($("pmFrame"));
   updateTgBackButton();
 }
 
@@ -293,25 +302,34 @@ function renderUpNext(currentUrl) {
   });
 }
 
+function showMessage(container, text) {
+  container.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#0a0b10;color:#cbd5e1;padding:16px;text-align:center">${esc(text)}</div>`;
+}
+
+function mountEmbed(container, embedUrl) {
+  if (!embedUrl) return showMessage(container, "This video is unavailable.");
+  container.innerHTML = `<iframe src="${esc(embedUrl)}" sandbox="${EMBED_SANDBOX}" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+}
+
 function mountStream(container, url, { loop = false, cover = false, fallbackUrl = "" } = {}) {
+  clearStage(container);
   const isHls = /\.m3u8(\?|$)/i.test(url);
   const style = cover
     ? "width:100%;height:100%;object-fit:cover;background:#000"
     : "width:100%;height:100%;border:0;display:block;background:#000";
   container.innerHTML = `<video controls autoplay playsinline ${loop ? "loop" : ""} style="${style}"></video>`;
   const video = container.querySelector("video");
-  const useIframeFallback = () => {
-    if (!fallbackUrl) {
-      container.innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:#0a0b10;color:#cbd5e1;padding:16px;text-align:center"><div>Stream unavailable right now.</div><button class="btn" onclick="location.reload()">Try Another</button></div>`;
-      return;
-    }
-    container.innerHTML = `<iframe src="${esc(fallbackUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="background:#0a0b10;${style}"></iframe>`;
+  const useFallback = () => {
+    if (!video.isConnected) return;
+    clearStage(container);
+    mountEmbed(container, fallbackUrl);
   };
-  video.onerror = useIframeFallback;
+  video.onerror = useFallback;
   if (isHls && window.Hls && window.Hls.isSupported()) {
     const hls = new window.Hls({ enableWorker: true });
+    container.hls = hls;
     hls.on(window.Hls.Events.ERROR, (_, data) => {
-      if (data && data.fatal) { hls.destroy(); useIframeFallback(); }
+      if (data && data.fatal) useFallback();
     });
     hls.loadSource(url);
     hls.attachMedia(video);
@@ -320,15 +338,30 @@ function mountStream(container, url, { loop = false, cover = false, fallbackUrl 
   }
 }
 
-// In-app browser view: opens the video/site directly inside this app
+// Play in our own player; the source website itself is never loaded in the app.
+async function playInto(container, url, opts = {}) {
+  const token = ++playToken;
+  clearStage(container);
+  showMessage(container, "Loading...");
+  try {
+    const r = await fetch("/api/play?url=" + encodeURIComponent(url));
+    const d = await r.json();
+    if (token !== playToken) return;
+    const srcs = Array.isArray(d.sources) ? d.sources : [];
+    const best = srcs.find(s => !s.isPreview);
+    if (best) mountStream(container, best.url, { ...opts, fallbackUrl: d.embedUrl });
+    else mountEmbed(container, d.embedUrl);
+  } catch {
+    if (token === playToken) showMessage(container, "Could not load this video.");
+  }
+}
+
 window.openPlayer = (url, title, poster = "", pushHist = true) => {
   addHistory({ url, title, poster });
   if (pushHist) history.pushState({ player: true }, "", "#watch");
   $("playerModal").classList.add("active");
   $("pmTitle").textContent = title || "Video";
-  const ext = $("pmOpenExt");
-  if (ext) { ext.href = url; ext.style.display = "inline-block"; }
-  $("pmFrame").innerHTML = `<iframe src="${esc(url)}" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#0a0b10"></iframe>`;
+  playInto($("pmFrame"), url);
   updateTgBackButton();
 };
 $("pmClose").onclick = () => {
@@ -381,28 +414,13 @@ function renderFeeds(items) {
       const stage = $("reel-stage-" + idx);
       if (!stage) return;
       // Pause/clear any other open reel stages
-      document.querySelectorAll(".reel-stage").forEach(el => { el.style.display = "none"; el.innerHTML = ""; });
+      document.querySelectorAll(".reel-stage").forEach(el => { el.style.display = "none"; clearStage(el); });
       document.querySelectorAll(".reel-center-play").forEach(el => { el.style.display = "flex"; });
       stage.style.display = "block";
-      stage.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;color:#fff">Loading...</div>`;
       const centerBtn = document.querySelector(`.reel-center-play[data-idx="${idx}"]`);
       if (centerBtn) centerBtn.style.display = "none";
       addHistory({ url, title, poster });
-      try {
-        const r = await fetch("/api/play?url=" + encodeURIComponent(url));
-        const d = await r.json();
-        const srcs = Array.isArray(d.sources) ? d.sources : [];
-        const best = srcs.find(s => !s.isPreview) || srcs[0];
-        if (best?.url) {
-          mountStream(stage, best.url, { loop: true, cover: true, fallbackUrl: d.embedUrl || url });
-        } else if (d.embedUrl) {
-          stage.innerHTML = `<iframe src="${esc(d.embedUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
-        } else {
-          stage.innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#0a0b10;color:#e2e8f0;padding:16px;text-align:center"><div>Direct stream is not available for this reel.</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ Open Player</a></div>`;
-        }
-      } catch {
-        stage.innerHTML = `<div style="width:100%;height:100%;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#0a0b10;color:#e2e8f0;padding:16px;text-align:center"><div>Could not load stream.</div><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none">▶ Open Player</a></div>`;
-      }
+      playInto(stage, url, { loop: true, cover: true });
     };
   });
 }

@@ -1,4 +1,5 @@
 const cheerio = require("cheerio");
+const { siteFor } = require("./sites");
 const timeoutMs = Number(process.env.REQUEST_TIMEOUT_MS || 12000);
 
 async function fetchHtml(url) {
@@ -141,7 +142,20 @@ function extractMediaFromHtml(html, pageUrl) {
   };
 }
 
+// Collect videos from a known site's listing pages.
+async function listSiteVideos(site, source, pages) {
+  const results = await Promise.allSettled(
+    pages.map(async (pageUrl) => site.parse(await fetchHtml(pageUrl), pageUrl))
+  );
+  const items = results
+    .flatMap((r) => (r.status === "fulfilled" ? r.value : []))
+    .map((v) => ({ ...v, source: source.domain, sourceId: source.id }));
+  return [...new Map(items.map((x) => [x.url, x])).values()].slice(0, 80);
+}
+
 async function searchSingleSource(source, query) {
+  const site = siteFor(source.baseUrl);
+  if (site) return listSiteVideos(site, source, site.search(source.baseUrl, query));
   const candidates = [
     `${source.baseUrl}/?s=${encodeURIComponent(query)}`,
     `${source.baseUrl}/search?q=${encodeURIComponent(query)}`,
@@ -225,6 +239,18 @@ async function inspectPage(url, source) {
 }
 
 async function extractPlayable(url) {
+  const toSource = (u) => ({ url: u, type: u.includes(".m3u8") ? "hls" : "mp4", isM3U8: u.includes(".m3u8"), isPreview: false });
+  if (/\.(mp4|m3u8)(\?|$)/i.test(url)) {
+    return { url, title: "", playable: true, sources: [toSource(url)], embeds: [], embedUrl: "" };
+  }
+  const site = siteFor(url);
+  if (site?.streams) {
+    const embedUrl = site.embed(url);
+    // If the page can't be read, the site's official embed player still works.
+    const html = await fetchHtml(url).catch(() => "");
+    const sources = site.streams(html).map(toSource);
+    return { url, title: "", playable: Boolean(sources.length || embedUrl), sources, embeds: [], embedUrl };
+  }
   const html = await fetchHtml(url);
   const media = extractMediaFromHtml(html, url);
   return {
@@ -238,6 +264,8 @@ async function extractPlayable(url) {
 }
 
 async function browseSingleSource(source) {
+  const site = siteFor(source.baseUrl);
+  if (site) return listSiteVideos(site, source, site.list(source.baseUrl));
   const candidates = [
     source.baseUrl,
     `${source.baseUrl}/?orderby=date`,
