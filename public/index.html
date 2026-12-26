@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ReHub — Videos</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 <style>
@@ -107,6 +108,10 @@ body{padding-bottom:96px}
 .gate{position:fixed;inset:0;z-index:400;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#0a0b10}
 .gate.active{display:flex}
 .gate .btn{width:100%;max-width:280px;min-height:44px}
+.yt-card{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.yt-thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;pointer-events:none;opacity:0}
+.yt-thumb video.on{opacity:1}
+.yt-thumb video.on ~ .yt-play{display:none}
 .speed-badge,.toast{position:absolute;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font-weight:800;font-size:13px;color:#fff;background:rgba(20,22,34,.6);border:1px solid var(--edge);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);pointer-events:none;white-space:nowrap}
 .speed-badge{top:10px;z-index:3}
 .toast{position:fixed;bottom:110px;z-index:300;display:none}
@@ -229,6 +234,7 @@ function showGate({ join, inTelegram, bot }) {
   $("gateOpen").textContent = inTelegram ? "📢 Channel join karo" : "Bot kholo";
   $("gateCheck").style.display = inTelegram ? "" : "none";
   $("gate").classList.add("active");
+  stopPreview();
   const video = $("pmFrame").querySelector("video");
   if (video) video.pause();
 }
@@ -305,6 +311,7 @@ function switchTab(t, push = true) {
   const view = $("view-" + t);
   if (view) view.classList.add("active");
   if (t === "profile") { renderHistory(); renderSaved(); }
+  if (t === "home") schedulePreview(); else stopPreview();
   if (push && location.hash !== "#" + t) {
     history.pushState({ tab: t }, "", "#" + t);
   }
@@ -334,6 +341,7 @@ function clearStage(el) {
 
 function closePlayerOnly() {
   playToken++;
+  schedulePreview(800);
   $("playerModal").classList.remove("active");
   document.body.classList.remove("watching");
   $("pmNextList").innerHTML = "";
@@ -365,6 +373,111 @@ if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.BackButt
     if ($("playerModal").classList.contains("active")) history.back();
     else if (!$("view-home").classList.contains("active")) switchTab("home");
   });
+}
+
+// Feed previews, as on YouTube: the card in the middle of the screen plays muted
+// once scrolling stops; holding (or hovering) a card previews that one.
+let preview = null;
+let previewTimer = 0;
+const previewCache = new Map();
+
+function stopPreview() {
+  clearTimeout(previewTimer);
+  if (!preview) return;
+  const { video, hls } = preview;
+  preview = null;
+  if (hls) hls.destroy();
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  video.remove();
+}
+
+const canPreview = () => !document.hidden
+  && $("view-home").classList.contains("active")
+  && !$("playerModal").classList.contains("active")
+  && !$("gate").classList.contains("active")
+  && !navigator.connection?.saveData;
+
+async function startPreview(card) {
+  if (!card || !canPreview() || preview?.card === card) return;
+  stopPreview();
+  const video = document.createElement("video");
+  video.muted = video.loop = video.playsInline = true;
+  const mine = preview = { card, video, hls: null };
+  const url = card.dataset.url;
+  try {
+    let data = previewCache.get(url);
+    if (!data || Date.now() - data.at > 2 * 60 * 1000) {
+      const r = await api("/api/play?url=" + encodeURIComponent(url));
+      if (!r.ok) return;
+      data = { at: Date.now(), sources: (await r.json()).sources || [] };
+      previewCache.set(url, data);
+    }
+    if (preview !== mine) return;
+    const usable = data.sources.filter(s => !s.isPreview);
+    // The smallest file is enough for a card and saves the user's data.
+    const source = usable.filter(s => !s.isM3U8).pop() || usable[0];
+    if (!source) return;
+    video.onplaying = () => video.classList.add("on");
+    card.querySelector(".yt-thumb").insertBefore(video, card.querySelector(".yt-play"));
+    if (source.isM3U8 && window.Hls?.isSupported()) {
+      const hls = mine.hls = new window.Hls({ maxBufferLength: 8 });
+      hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        const small = hls.levels.findIndex(l => l.height >= 240);
+        hls.autoLevelCapping = Math.max(small, 0);
+        video.play().catch(() => {});
+      });
+      hls.loadSource(source.url);
+      hls.attachMedia(video);
+    } else {
+      video.src = source.url;
+      video.play().catch(() => {});
+    }
+  } catch {}
+}
+
+function centerCard() {
+  const middle = window.innerHeight / 2;
+  let best = null, bestGap = Infinity;
+  for (const card of $("homeFeed").querySelectorAll(".yt-card")) {
+    const box = card.getBoundingClientRect();
+    if (box.bottom < 0) continue;
+    if (box.top > window.innerHeight) break;
+    const gap = Math.abs((box.top + box.bottom) / 2 - middle);
+    if (gap < bestGap) { best = card; bestGap = gap; }
+  }
+  return best;
+}
+
+function schedulePreview(delay = 500) {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => startPreview(centerCard()), delay);
+}
+
+window.addEventListener("scroll", () => {
+  if (preview) {
+    const box = preview.card.getBoundingClientRect();
+    if (box.bottom < 80 || box.top > window.innerHeight - 80) stopPreview();
+  }
+  schedulePreview();
+}, { passive: true });
+document.addEventListener("visibilitychange", () => document.hidden ? stopPreview() : schedulePreview());
+
+function previewOnHold(card) {
+  let timer = 0, held = false;
+  const cancel = () => clearTimeout(timer);
+  card.addEventListener("pointerdown", () => {
+    held = false;
+    timer = setTimeout(() => { held = true; clearTimeout(previewTimer); startPreview(card); }, 350);
+  });
+  card.addEventListener("pointerenter", e => {
+    if (e.pointerType === "mouse") { clearTimeout(previewTimer); previewTimer = setTimeout(() => startPreview(card), 400); }
+  });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => card.addEventListener(t, cancel));
+  card.addEventListener("contextmenu", e => e.preventDefault());
+  // Letting go after a hold must not open the video.
+  card.addEventListener("click", e => { if (held) { held = false; e.stopImmediatePropagation(); } }, true);
 }
 
 function videoCard(it) {
@@ -541,6 +654,7 @@ async function playInto(container, url, opts = {}) {
 }
 
 window.openPlayer = (url, title, poster = "", pushHist = true) => {
+  stopPreview();
   addHistory({ url, title, poster });
   if (pushHist) history.pushState({ player: true }, "", "#watch");
   $("playerModal").classList.add("active");
@@ -624,6 +738,7 @@ $("pmClose").onclick = () => {
 
 // Render Home (website/source names hidden)
 function renderFeeds(items) {
+  stopPreview();
   allVideos = items;
   if (!items.length) {
     $("homeFeed").innerHTML = `<div class="empty">No videos found right now.</div>`;
@@ -631,8 +746,10 @@ function renderFeeds(items) {
   }
   $("homeFeed").innerHTML = items.map(videoCard).join("");
   $("homeFeed").querySelectorAll(".yt-card").forEach(el => {
+    previewOnHold(el);
     el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
   });
+  schedulePreview(800);
   // Opened straight into a video (bot link): fill the grid once videos arrive.
   if ($("playerModal").classList.contains("active") && !$("pmNextList").children.length) renderUpNext(playingUrl);
 }
