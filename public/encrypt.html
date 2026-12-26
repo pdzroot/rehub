@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Secret code</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;color:#f1f5f9;font:14px system-ui,sans-serif;background:radial-gradient(600px 400px at 10% 0%,rgba(124,77,255,.35),transparent 70%),radial-gradient(500px 400px at 100% 100%,rgba(236,72,153,.28),transparent 70%),#0a0b10}
+main{width:100%;max-width:440px;padding:20px;border-radius:20px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(20px)}
+h1{font-size:18px;margin:0 0 6px}
+p{color:#a8b0c3;margin:0 0 14px}
+input,textarea,button{width:100%;font:inherit;color:#fff;border-radius:12px;padding:12px;border:1px solid rgba(255,255,255,.16);background:rgba(0,0,0,.3)}
+textarea{min-height:100px;margin-top:12px;word-break:break-all}
+button{margin-top:10px;font-weight:700;cursor:pointer;background:rgba(255,255,255,.14)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Link se secret code</h1>
+  <p>Code ko GitHub par <b>data/sources.txt</b> mein ek line mein paste karein.</p>
+  <form id="f">
+    <input id="link" placeholder="https://example.com" autocomplete="off" required>
+    <button>Code banayein</button>
+  </form>
+  <textarea id="code" readonly placeholder="enc:..."></textarea>
+  <button type="button" id="copy">Copy</button>
+</main>
+<script>
+const code = document.getElementById("code");
+document.getElementById("f").onsubmit = async e => {
+  e.preventDefault();
+  const r = await fetch("/api/encrypt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ link: document.getElementById("link").value }) });
+  const d = await r.json();
+  code.value = d.code || d.error;
+};
+document.getElementById("copy").onclick = async () => {
+  code.select();
+  try { await navigator.clipboard.writeText(code.value); } catch { document.execCommand("copy"); }
+};
+</script>
+</body>
+</html>

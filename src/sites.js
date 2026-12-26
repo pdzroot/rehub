@@ -41,17 +41,24 @@ function parseVideoAnchors(html, pageUrl, pathPattern) {
 function parseInlineVideos(html, pageUrl) {
   const $ = cheerio.load(html);
   const out = [];
-  $("video[poster]").each((_, el) => {
-    const src = $(el).find("source[src]").attr("src") || $(el).attr("src");
-    if (!src) return;
+  $("video[poster][id^='vbox']").each((_, el) => {
+    const id = $(el).attr("id").slice(4);
     const user = ($(el).nextAll(".inbox").first().find("a[href^='/user/']").attr("href") || "").split("/")[2];
     out.push({
-      url: new URL(src, pageUrl).href,
+      // The post page stays valid; the MP4 address on it expires.
+      url: new URL(`/post/${id}`, pageUrl).href,
       title: user ? `@${user}` : "Short video",
       poster: new URL($(el).attr("poster"), pageUrl).href,
     });
   });
   return out;
+}
+
+function postStreams(html, pageUrl) {
+  const id = new URL(pageUrl).pathname.match(/^\/post\/(\d+)/)?.[1];
+  if (!id) return [];
+  const src = cheerio.load(html)(`video#vbox${id} source[src]`).attr("src");
+  return src ? [new URL(src, pageUrl).href] : [];
 }
 
 // xvideos and xnxx share the same player script.
@@ -61,15 +68,28 @@ function html5playerStreams(html) {
     .filter(Boolean);
 }
 
+const html5playerFiles = (html) =>
+  ["UrlHigh", "UrlLow"]
+    .map((k) => html.match(new RegExp(`html5player\\.setVideo${k}\\('([^']+)'\\)`))?.[1])
+    .filter(Boolean);
+
+// Highest resolution first.
+const xhamsterFiles = (html) =>
+  [...html.replace(/\\\//g, "/").matchAll(/https:\/\/[^"'\s<>]+?\/(\d+)p\.h264\.mp4(?![^"'\s<>]*m3u8)/g)]
+    .filter((m) => !m[0].includes("thumb"))
+    .sort((a, b) => b[1] - a[1])
+    .map((m) => m[0]);
+
 const xhamsterStreams = (html) =>
   [...html.replace(/\\\//g, "/").matchAll(/https:\/\/[^"'\s<>]+?\.m3u8[^"'\s<>]*/g)].map((m) => m[0]).slice(0, 1);
 
-const tube = ({ domain, pattern, pages, search, streams, embed }) => ({
+const tube = ({ domain, pattern, pages, search, streams, files, embed }) => ({
   domain,
   list: (base) => pages().map((p) => base + p),
   search: (base, q) => [base + search(encodeURIComponent(q))],
   parse: (html, pageUrl) => parseVideoAnchors(html, pageUrl, pattern),
   streams,
+  files,
   embed: (url) => {
     const id = new URL(url).pathname.match(pattern)?.[1];
     return id ? embed(id) : "";
@@ -83,6 +103,7 @@ const SITES = [
     pages: () => ["/", ...randomPages("/new/", 1, 30, 2)],
     search: (q) => `/?k=${q}`,
     streams: html5playerStreams,
+    files: html5playerFiles,
     embed: (id) => `https://www.xvideos.com/embedframe/${id}`,
   }),
   tube({
@@ -91,6 +112,7 @@ const SITES = [
     pages: () => ["/best", ...randomPages("/hits/", 1, 20, 2)],
     search: (q) => `/search/${q}`,
     streams: html5playerStreams,
+    files: html5playerFiles,
     embed: (id) => `https://www.xnxx.com/embedframe/${id}`,
   }),
   tube({
@@ -99,6 +121,7 @@ const SITES = [
     pages: () => ["/", "/newest", ...randomPages("/newest/", 2, 40, 5)],
     search: (q) => `/search/${q}`,
     streams: xhamsterStreams,
+    files: xhamsterFiles,
     embed: (id) => `https://xhamster.com/embed/${id}`,
   }),
   {
@@ -111,6 +134,8 @@ const SITES = [
     },
     search: (base, q) => [base + `/?search=${encodeURIComponent(q)}`],
     parse: parseInlineVideos,
+    streams: postStreams,
+    files: postStreams,
   },
   // Text stories / JavaScript-only site: nothing here can be listed as a video.
   { domain: "desitales2.com", list: () => [], search: () => [], parse: () => [] },

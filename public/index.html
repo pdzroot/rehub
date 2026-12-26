@@ -79,6 +79,28 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
 .tb-btn.active{color:#fff}
 .tb-btn.active svg{color:#c084fc;filter:drop-shadow(0 0 8px rgba(192,132,252,.65))}
 .empty{color:#94a3b8;text-align:center;padding:30px 14px}
+
+/* Glass theme */
+:root{--glass:rgba(255,255,255,.07);--edge:rgba(255,255,255,.14);--shine:inset 0 1px 0 rgba(255,255,255,.16),0 8px 24px rgba(0,0,0,.28)}
+body,.player-modal{background:radial-gradient(520px 420px at 0% 0%,rgba(124,77,255,.30),transparent 70%),radial-gradient(520px 460px at 100% 45%,rgba(236,72,153,.20),transparent 70%),radial-gradient(520px 420px at 10% 100%,rgba(34,211,238,.16),transparent 70%),#0a0b10;background-attachment:fixed}
+.topbar,.pm-top,.pm-head{background:rgba(14,15,24,.6);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%)}
+.pm-top{background:rgba(14,15,24,.9)}
+.pm-head{background:transparent}
+.searchbar input,.searchbar button,.pm-back,.btn,.action,.card,.stat-box,.hist-card,.yt-card{background:var(--glass);border:1px solid var(--edge);box-shadow:var(--shine)}
+.searchbar button{background:linear-gradient(135deg,rgba(124,77,255,.7),rgba(224,64,251,.55))}
+.pm-back{width:40px;height:40px;margin:2px 0}
+.yt-card,.card{border-radius:16px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.pm-vtitle{border:0;padding-bottom:10px}
+.actions{display:flex;gap:10px;padding-bottom:6px}
+.action{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:999px;color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.action svg{width:18px;height:18px}
+button:active,.action:active,.yt-card:active{transform:scale(.97)}
+.taskbar{left:14px;right:14px;bottom:max(10px,env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:8px 6px;border-radius:999px;background:rgba(30,32,48,.55);backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);border:1px solid var(--edge);box-shadow:var(--shine)}
+body{padding-bottom:96px}
+.pm-frame{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.speed-badge,.toast{position:absolute;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font-weight:800;font-size:13px;color:#fff;background:rgba(20,22,34,.6);border:1px solid var(--edge);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);pointer-events:none;white-space:nowrap}
+.speed-badge{top:10px;z-index:3}
+.toast{position:fixed;bottom:110px;z-index:300;display:none}
 </style>
 </head>
 <body>
@@ -132,10 +154,16 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
   </div>
   <div class="pm-body">
     <div class="pm-vtitle" id="pmTitle"></div>
+    <div class="actions">
+      <button class="action" id="pmShare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg>Share</button>
+      <button class="action" id="pmDownload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>Download</button>
+    </div>
     <div class="pm-next-head">More videos</div>
     <div class="yt-feed" id="pmNextList"></div>
   </div>
 </div>
+
+<div class="toast" id="toast"></div>
 
 <!-- BOTTOM TASKBAR -->
 <nav class="taskbar" aria-label="Bottom Navigation">
@@ -310,6 +338,41 @@ function mountEmbed(container, embedUrl) {
   container.innerHTML = `<iframe src="${esc(embedUrl)}" sandbox="${EMBED_SANDBOX}" referrerpolicy="no-referrer" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
 }
 
+// Hold the video for 2x, release to go back, as on YouTube.
+function holdToSpeed(video) {
+  let timer = 0, held = false, start = null, rate = 1, badge = null;
+  const release = () => {
+    clearTimeout(timer);
+    if (!badge) return;
+    video.playbackRate = rate;
+    badge.remove();
+    badge = null;
+  };
+  video.addEventListener("pointerdown", e => {
+    held = false;
+    // The bottom strip belongs to the seek bar and controls.
+    if (e.button !== 0 || e.clientY > video.getBoundingClientRect().bottom - 64) return;
+    start = { x: e.clientX, y: e.clientY };
+    timer = setTimeout(() => {
+      held = true;
+      rate = video.playbackRate;
+      video.playbackRate = 2;
+      video.play().catch(() => {});
+      badge = document.createElement("div");
+      badge.className = "speed-badge";
+      badge.textContent = "2x ▶▶";
+      video.parentElement.appendChild(badge);
+    }, 350);
+  });
+  video.addEventListener("pointermove", e => {
+    if (!badge && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) clearTimeout(timer);
+  });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => video.addEventListener(t, release));
+  // Letting go after a hold must not count as a tap (which would pause).
+  video.addEventListener("click", e => { if (held) { e.preventDefault(); held = false; } });
+  video.addEventListener("contextmenu", e => e.preventDefault());
+}
+
 function mountStream(container, url, { loop = false, cover = false, fallbackUrl = "" } = {}) {
   clearStage(container);
   const isHls = /\.m3u8(\?|$)/i.test(url);
@@ -324,6 +387,7 @@ function mountStream(container, url, { loop = false, cover = false, fallbackUrl 
     mountEmbed(container, fallbackUrl);
   };
   video.onerror = useFallback;
+  holdToSpeed(video);
   if (isHls && window.Hls && window.Hls.isSupported()) {
     const hls = new window.Hls({ enableWorker: true });
     container.hls = hls;
@@ -367,6 +431,55 @@ window.openPlayer = (url, title, poster = "", pushHist = true) => {
   playInto($("pmFrame"), url);
   updateTgBackButton();
 };
+function toast(text) {
+  const el = $("toast");
+  el.textContent = text;
+  el.style.display = "block";
+  clearTimeout(el.timer);
+  el.timer = setTimeout(() => { el.style.display = "none"; }, 2500);
+}
+
+$("pmShare").onclick = async () => {
+  const title = $("pmTitle").textContent;
+  try {
+    const r = await fetch("/api/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: playingUrl }) });
+    const { code } = await r.json();
+    const query = code ? "v=" + encodeURIComponent(code) : "play=" + encodeURIComponent(playingUrl);
+    const link = `${location.origin}/?${query}`;
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg && tg.initData) {
+      tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(title)}`);
+    } else if (navigator.share) {
+      await navigator.share({ title, url: link });
+    } else {
+      await navigator.clipboard.writeText(link);
+      toast("Link copied");
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") toast("Could not share this video");
+  }
+};
+
+$("pmDownload").onclick = () => {
+  const title = $("pmTitle").textContent || "video";
+  const link = `${location.origin}/api/download?url=${encodeURIComponent(playingUrl)}&name=${encodeURIComponent(title)}`;
+  const tg = window.Telegram && window.Telegram.WebApp;
+  toast("Download starting...");
+  // Telegram's in-app browser ignores <a download>; it has its own downloader.
+  if (tg && tg.initData && tg.isVersionAtLeast("8.0") && tg.downloadFile) {
+    tg.downloadFile({ url: link, file_name: "video.mp4" });
+  } else if (tg && tg.initData) {
+    tg.openLink(link);
+  } else {
+    const a = document.createElement("a");
+    a.href = link;
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+};
+
 $("pmClose").onclick = () => {
   if (location.hash === "#watch") history.back();
   else closePlayerOnly();
@@ -442,6 +555,12 @@ renderHistory();
     loadVideos();
   }
   if (playUrl) openPlayer(playUrl, "Video");
+  const code = p.get("v");
+  if (code) {
+    fetch("/api/open?v=" + encodeURIComponent(code))
+      .then(r => r.json())
+      .then(d => d.url ? openPlayer(d.url, "Video") : toast(d.error));
+  }
 })();
 </script>
 </body>

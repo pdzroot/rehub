@@ -222,22 +222,6 @@ async function searchSources(sources, query, country = "all") {
     .sort((a, b) => b.score - a.score);
 }
 
-async function inspectPage(url, source) {
-  const html = await fetchHtml(url);
-  const $ = cheerio.load(html);
-  const media = extractMediaFromHtml(html, url);
-  return {
-    source: source?.domain || "",
-    url,
-    title: $("title").first().text().trim(),
-    description: $('meta[name="description"]').attr("content") || "",
-    playable: media.playable,
-    videos: media.videos,
-    embeds: media.embeds,
-    links: getLinks(html, url, source || { domain: new URL(url).hostname, id: "" }).slice(0, 60),
-  };
-}
-
 async function extractPlayable(url) {
   const toSource = (u) => ({ url: u, type: u.includes(".m3u8") ? "hls" : "mp4", isM3U8: u.includes(".m3u8"), isPreview: false });
   if (/\.(mp4|m3u8)(\?|$)/i.test(url)) {
@@ -245,10 +229,10 @@ async function extractPlayable(url) {
   }
   const site = siteFor(url);
   if (site?.streams) {
-    const embedUrl = site.embed(url);
+    const embedUrl = site.embed?.(url) || "";
     // If the page can't be read, the site's official embed player still works.
     const html = await fetchHtml(url).catch(() => "");
-    const sources = site.streams(html).map(toSource);
+    const sources = site.streams(html, url).map(toSource);
     return { url, title: "", playable: Boolean(sources.length || embedUrl), sources, embeds: [], embedUrl };
   }
   const html = await fetchHtml(url);
@@ -300,53 +284,11 @@ async function browseSources(sources, country = "all") {
     .sort((a, b) => b.score - a.score);
 }
 
-async function testSource(source, query = "video") {
-  const start = Date.now();
-  const result = {
-    id: source.id,
-    domain: source.domain,
-    baseUrl: source.baseUrl,
-    online: false,
-    searchWorking: false,
-    playWorking: false,
-    matchCount: 0,
-    videoCount: 0,
-    embedCount: 0,
-    latencyMs: 0,
-    sampleResults: [],
-    sampleMedia: null,
-    error: null,
-  };
-  try {
-    const homeHtml = await fetchHtml(source.baseUrl);
-    result.online = true;
-    const homeMedia = extractMediaFromHtml(homeHtml, source.baseUrl);
-    result.videoCount = homeMedia.videos.length;
-    result.embedCount = homeMedia.embeds.length;
-    result.playWorking = homeMedia.playable;
-
-    const matches = await searchSingleSource(source, query);
-    const validMatches = matches.filter((m) => !m.error);
-    result.matchCount = validMatches.length;
-    result.searchWorking = validMatches.length > 0;
-    result.sampleResults = validMatches.slice(0, 5);
-
-    if (!result.playWorking && validMatches[0]?.url) {
-      try {
-        const play = await extractPlayable(validMatches[0].url);
-        result.videoCount = play.sources.length;
-        result.embedCount = play.embeds.length;
-        result.playWorking = play.playable;
-        result.sampleMedia = play;
-      } catch {}
-    } else if (homeMedia.playable) {
-      result.sampleMedia = { url: source.baseUrl, sources: homeMedia.videos, embeds: homeMedia.embeds, embedUrl: homeMedia.embeds[0]?.url || "" };
-    }
-  } catch (e) {
-    result.error = e.message;
-  }
-  result.latencyMs = Date.now() - start;
-  return result;
+// An MP4 to save, only for known sites so the server can't be used as an open proxy.
+async function resolveDownload(url) {
+  const site = siteFor(url);
+  if (!site?.files) return "";
+  return site.files(await fetchHtml(url), url)[0] || "";
 }
 
-module.exports = { searchSources, browseSources, inspectPage, extractPlayable, testSource };
+module.exports = { searchSources, browseSources, extractPlayable, resolveDownload };

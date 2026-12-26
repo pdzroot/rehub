@@ -1,4 +1,5 @@
 const { searchSources, browseSources, extractPlayable } = require("./source-engine");
+const { seal } = require("./secrets");
 
 const BOT_TOKEN = String(process.env.BOT_TOKEN || "").trim();
 
@@ -124,7 +125,8 @@ async function sendVideoCard(chatId, messageId = null) {
 
   const inline_keyboard = [];
   if (WEB_APP_URL) {
-    const playUrl = `${WEB_APP_URL}/?play=${encodeURIComponent(item.url)}`;
+    const code = seal(item.url);
+    const playUrl = `${WEB_APP_URL}/?${code ? "v=" + encodeURIComponent(code) : "play=" + encodeURIComponent(item.url)}`;
     inline_keyboard.push([{ text: "▶️ Watch in App", web_app: { url: playUrl } }]);
   }
 

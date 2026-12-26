@@ -1,9 +1,12 @@
 require("dotenv").config();
 const express = require("express");
+const crypto = require("crypto");
+const { Readable } = require("stream");
+const secrets = require("./secrets");
 const cors = require("cors");
 const fs = require("fs");
 const path = require("path");
-const { searchSources, browseSources, inspectPage, extractPlayable, testSource } = require("./source-engine");
+const { searchSources, browseSources, extractPlayable, resolveDownload } = require("./source-engine");
 const { startBot, getBotStatus } = require("./bot");
 
 const app = express();
@@ -14,16 +17,23 @@ app.use(express.static(path.join(__dirname, "../public")));
 const DATA_FILE = path.join(__dirname, "../data/sources.json");
 const TXT_FILE = path.join(__dirname, "../data/sources.txt");
 
-function parseSourceLine(line, idx = 0) {
-  const clean = String(line || "").trim();
+function parseSourceLine(line) {
+  let clean = String(line || "").trim();
   if (!clean || clean.startsWith("#")) return null;
+  if (clean.startsWith(secrets.PREFIX)) {
+    clean = secrets.open(clean);
+    if (!clean) {
+      console.warn("[sources] A secret line could not be read: check SOURCES_KEY.");
+      return null;
+    }
+  }
   let url;
   try { url = new URL(clean.includes("://") ? clean : "https://" + clean); }
   catch { return null; }
   if (!["http:", "https:"].includes(url.protocol) || !url.hostname.includes(".")) return null;
   const domain = url.hostname.toLowerCase();
   return {
-    id: "src_" + domain.replace(/[^a-z0-9]/g, "_").slice(0, 40) + (idx ? "" : ""),
+    id: "src_" + crypto.createHash("sha256").update(domain).digest("hex").slice(0, 12),
     domain,
     baseUrl: url.origin,
     enabled: true,
@@ -43,17 +53,12 @@ function readData() {
   } catch {}
   try {
     const lines = fs.readFileSync(TXT_FILE, "utf8").split(/\r?\n/);
-    lines.forEach((line, i) => {
-      const s = parseSourceLine(line, i + 1);
+    lines.forEach((line) => {
+      const s = parseSourceLine(line);
       if (s && !map.has(s.domain)) map.set(s.domain, s);
     });
   } catch {}
   return { sources: [...map.values()] };
-}
-
-function saveData(data) {
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
 }
 
 function validUrl(value) {
@@ -65,84 +70,59 @@ function validUrl(value) {
   }
 }
 
-function normalizeLines(text) {
-  return String(text || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-}
+// Source names stay on the server.
+const hideSource = ({ source, sourceId, ...item }) => item;
 
 app.get("/", (_, res) => res.sendFile(path.join(__dirname, "../public/index.html")));
 app.get("/api/health", (_, res) => res.json({ status: "ok", service: "Video Source Hub", authRequired: false, storage: "github-file", bot: getBotStatus() }));
 app.get("/api/bot/status", (_, res) => res.json(getBotStatus()));
 
 app.get("/api/sources", (_, res) => {
-  const sources = readData().sources;
-  res.json({
-    storage: "github-file",
-    count: sources.length,
-    sources: sources.map((s) => ({
-      id: s.id,
-      domain: s.domain,
-      baseUrl: s.baseUrl,
-      enabled: s.enabled,
-      addedAt: s.addedAt,
-    })),
-  });
+  res.json({ storage: "github-file", count: readData().sources.length });
 });
 
-function handleBulkAdd(req, res) {
-  const lines = normalizeLines(req.body?.domains);
-  if (!lines.length) return res.status(400).json({ error: "Paste one domain or URL per line." });
-  const data = readData();
-  const added = [];
-  const skipped = [];
-  for (const line of lines) {
-    const s = parseSourceLine(line);
-    if (!s) {
-      skipped.push({ input: line, reason: "Invalid domain or URL" });
-      continue;
-    }
-    if (data.sources.some((x) => x.domain === s.domain)) {
-      skipped.push({ input: line, reason: "Already added" });
-      continue;
-    }
-    data.sources.push(s);
-    added.push({ domain: s.domain, baseUrl: s.baseUrl, id: s.id });
+// Encrypt only: there is deliberately no endpoint that lists or decrypts sources.txt.
+app.post("/api/encrypt", (req, res) => {
+  const link = String(req.body?.link || "").trim();
+  if (!parseSourceLine(link)) return res.status(400).json({ error: "Enter a valid link, like https://example.com" });
+  const code = secrets.seal(link);
+  if (!code) return res.status(503).json({ error: "SOURCES_KEY is not set on the server." });
+  res.json({ code });
+});
+
+// Share links carry a code instead of the source address.
+app.post("/api/share", (req, res) => {
+  const url = String(req.body?.url || "");
+  if (!validUrl(url)) return res.status(400).json({ error: "Invalid video" });
+  res.json({ code: secrets.seal(url) });
+});
+
+app.get("/api/open", (req, res) => {
+  const url = secrets.open(String(req.query.v || ""));
+  if (!validUrl(url)) return res.status(404).json({ error: "This link is not valid any more." });
+  res.json({ url });
+});
+
+app.get("/api/download", async (req, res) => {
+  const url = String(req.query.url || "");
+  if (!validUrl(url)) return res.status(400).json({ error: "Invalid video" });
+  const abort = new AbortController();
+  res.on("close", () => abort.abort());
+  try {
+    const file = await resolveDownload(url);
+    if (!file) return res.status(404).json({ error: "Download is not available for this video." });
+    const upstream = await fetch(file, { signal: abort.signal, headers: { Referer: new URL(url).origin + "/" } });
+    if (!upstream.ok || !upstream.body) throw new Error(`HTTP ${upstream.status}`);
+    const name = String(req.query.name || "video").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 80) || "video";
+    res.setHeader("Content-Type", "video/mp4");
+    res.setHeader("Content-Disposition", `attachment; filename="video.mp4"; filename*=UTF-8''${encodeURIComponent(name)}.mp4`);
+    const length = upstream.headers.get("content-length");
+    if (length) res.setHeader("Content-Length", length);
+    Readable.fromWeb(upstream.body).on("error", () => res.destroy()).pipe(res);
+  } catch (e) {
+    if (!res.headersSent) res.status(502).json({ error: "Download failed", detail: e.message });
   }
-  saveData(data);
-  res.json({
-    message: "Sources saved successfully",
-    addedCount: added.length,
-    skippedCount: skipped.length,
-    added,
-    skipped,
-    totalSources: data.sources.length,
-  });
-}
-
-app.post("/api/admin/sources/bulk", handleBulkAdd);
-app.post("/api/sources/bulk", handleBulkAdd);
-
-function handlePatch(req, res) {
-  const data = readData();
-  const source = data.sources.find((s) => s.id === req.params.id);
-  if (!source) return res.status(404).json({ error: "Source not found" });
-  if (typeof req.body?.enabled === "boolean") source.enabled = req.body.enabled;
-  saveData(data);
-  res.json({ message: "Source updated", source });
-}
-
-app.patch("/api/admin/sources/:id", handlePatch);
-app.patch("/api/sources/:id", handlePatch);
-
-function handleDelete(req, res) {
-  const data = readData();
-  const old = data.sources.length;
-  data.sources = data.sources.filter((s) => s.id !== req.params.id);
-  saveData(data);
-  res.json({ deleted: old !== data.sources.length });
-}
-
-app.delete("/api/admin/sources/:id", handleDelete);
-app.delete("/api/sources/:id", handleDelete);
+});
 
 app.get("/api/videos", async (req, res) => {
   const country = String(req.query.country || "all").trim().toLowerCase();
@@ -157,7 +137,7 @@ app.get("/api/videos", async (req, res) => {
       const j = Math.floor(Math.random() * (i + 1));
       [withPoster[i], withPoster[j]] = [withPoster[j], withPoster[i]];
     }
-    const fresh = [...withPoster, ...withoutPoster];
+    const fresh = [...withPoster, ...withoutPoster].map(hideSource);
     res.json({ country, count: fresh.length, results: fresh });
   } catch (e) {
     res.status(502).json({ error: "Failed to load videos", detail: e.message });
@@ -171,7 +151,8 @@ app.get("/api/search", async (req, res) => {
   try {
     const enabled = readData().sources.filter((s) => s.enabled);
     const result = await searchSources(enabled, q, country);
-    res.json({ query: q, country, count: result.length, results: result });
+    const results = result.filter((r) => !r.error).map(hideSource);
+    res.json({ query: q, country, count: results.length, results });
   } catch (e) {
     res.status(502).json({ error: "Search failed", detail: e.message });
   }
@@ -187,26 +168,7 @@ app.get("/api/play", async (req, res) => {
   }
 });
 
-app.get("/api/source/:id/test", async (req, res) => {
-  const source = readData().sources.find((s) => s.id === req.params.id);
-  if (!source) return res.status(404).json({ error: "Source not found" });
-  const q = String(req.query.q || "video").trim();
-  try {
-    res.json(await testSource(source, q));
-  } catch (e) {
-    res.status(502).json({ error: "Test failed", detail: e.message });
-  }
-});
-
-app.get("/api/source/:id/inspect", async (req, res) => {
-  const source = readData().sources.find((s) => s.id === req.params.id && s.enabled);
-  if (!source) return res.status(404).json({ error: "Enabled source not found" });
-  try {
-    res.json(await inspectPage(source.baseUrl, source));
-  } catch (e) {
-    res.status(502).json({ error: "Could not inspect source", detail: e.message });
-  }
-});
+app.get("/encrypt", (_, res) => res.sendFile(path.join(__dirname, "../public/encrypt.html")));
 
 // Fallback for any non-API route so Telegram Mini App never shows "Not Found"
 app.get("*", (req, res, next) => {
