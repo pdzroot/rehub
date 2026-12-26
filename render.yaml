@@ -1,12 +1,13 @@
 services:
   - type: web
     name: video-source-hub
-    runtime: node
+    runtime: docker
     plan: free
-    buildCommand: npm install
-    startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
-      - key: ADMIN_KEY
+      - key: SOURCES_KEY
+        sync: false
+      - key: BOT_TOKEN
         sync: false
       - key: CORS_ORIGINS
         value: "*"
