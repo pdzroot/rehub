@@ -284,11 +284,16 @@ async function browseSources(sources, country = "all") {
     .sort((a, b) => b.score - a.score);
 }
 
-// An MP4 to save, only for known sites so the server can't be used as an open proxy.
-async function resolveDownload(url) {
+// MP4 files of a video, best quality first. Only known sites, so the server
+// can't be used as an open proxy.
+async function resolveFiles(url) {
   const site = siteFor(url);
-  if (!site?.files) return "";
-  return site.files(await fetchHtml(url), url)[0] || "";
+  if (!site?.files) return [];
+  return site.files(await fetchHtml(url), url);
 }
 
-module.exports = { searchSources, browseSources, extractPlayable, resolveDownload };
+async function resolveDownload(url) {
+  return (await resolveFiles(url))[0] || "";
+}
+
+module.exports = { searchSources, browseSources, extractPlayable, resolveDownload, resolveFiles };
