@@ -20,26 +20,20 @@ body{margin:0;background:#0a0b10;color:#f1f5f9;font:14px system-ui,-apple-system
 .view{display:none;max-width:960px;margin:0 auto;padding:12px 12px 24px}
 .view.active{display:block}
 
-/* YouTube-style Watch Page */
-.player-modal{position:fixed;inset:0;z-index:200;background:#0a0b10;display:none;flex-direction:column;overflow-y:auto}
-.player-modal.active{display:flex}
-.pm-head{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:max(14px,env(safe-area-inset-top)) 14px 10px;background:rgba(10,11,16,.97);backdrop-filter:blur(14px);border-bottom:1px solid #1f2433}
-.pm-back{background:#1c2130;color:#fff;border:0;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}
-.pm-title-top{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;color:#cbd5e1}
-.pm-frame{position:sticky;top:calc(max(14px,env(safe-area-inset-top)) + 44px);z-index:15;width:100%;aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 6px 20px rgba(0,0,0,.6)}
-.pm-frame video,.pm-frame iframe{width:100%;height:100%;border:0;display:block}
-.pm-details{padding:14px;border-bottom:1px solid #1e2230;background:#0a0b10}
-.pm-vtitle{font-size:16px;font-weight:800;line-height:1.35;color:#f8fafc}
-.pm-next-head{padding:14px 14px 8px;font-weight:800;font-size:15px;color:#f1f5f9;display:flex;align-items:center;gap:8px}
-.pm-next-head::before{content:"";width:4px;height:16px;border-radius:99px;background:linear-gradient(180deg,#a855f7,#ec4899)}
-.pm-next-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;padding:4px 14px 36px}
-.pm-next-item{background:#12151e;border:1px solid rgba(255,255,255,.07);border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .15s,border-color .15s}
-.pm-next-item:hover{transform:translateY(-2px);border-color:#7c4dff}
-.ni-thumb{position:relative;width:100%;aspect-ratio:16/9;background:linear-gradient(135deg,#1e1b4b,#0f172a);display:flex;align-items:center;justify-content:center;overflow:hidden;color:#a78bfa;font-size:28px}
-.ni-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.ni-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);color:#fff;font-size:28px}
-.ni-body{padding:10px 12px}
-.ni-title{font-size:14px;font-weight:700;line-height:1.35;color:#f1f5f9;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* YouTube-style Watch Page: bar + 16:9 player stay on top, grid scrolls below */
+.player-modal{position:fixed;inset:0;z-index:200;background:#0a0b10;display:none;overflow-y:auto;overscroll-behavior:contain}
+.player-modal.active{display:block}
+body.watching{overflow:hidden}
+.pm-top{position:sticky;top:0;z-index:20;background:#0a0b10;max-width:960px;margin:0 auto}
+.pm-head{display:flex;align-items:center;gap:4px;padding:max(4px,env(safe-area-inset-top)) 8px 4px}
+.pm-back{width:44px;height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:transparent;color:#fff;border:0;border-radius:999px;cursor:pointer}
+.pm-back:active{background:#1c2130}
+.pm-back svg{width:24px;height:24px}
+.pm-frame{width:100%;aspect-ratio:16/9;max-height:70vh;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.pm-frame video,.pm-frame iframe{width:100%;height:100%;border:0;display:block;object-fit:contain}
+.pm-body{max-width:960px;margin:0 auto;padding:0 12px max(24px,env(safe-area-inset-bottom))}
+.pm-vtitle{font-size:16px;font-weight:800;line-height:1.35;color:#f8fafc;padding:12px 0;border-bottom:1px solid #1e2230}
+.pm-next-head{padding:12px 0 10px;font-weight:800;font-size:15px;color:#f1f5f9}
 
 /* Compact Multi-Site Video Grid */
 .yt-feed{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -130,11 +124,17 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
 
 <!-- IN-APP BROWSER / WATCH VIEW -->
 <div id="playerModal" class="player-modal">
-  <div class="pm-head">
-    <button class="pm-back" id="pmClose" aria-label="Back">← Back</button>
-    <div class="pm-title-top" id="pmTitle">Now Playing</div>
+  <div class="pm-top">
+    <div class="pm-head">
+      <button class="pm-back" id="pmClose" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+    </div>
+    <div class="pm-frame" id="pmFrame"></div>
   </div>
-  <div class="pm-frame" id="pmFrame" style="flex:1;height:calc(100vh - 64px);aspect-ratio:auto"></div>
+  <div class="pm-body">
+    <div class="pm-vtitle" id="pmTitle"></div>
+    <div class="pm-next-head">More videos</div>
+    <div class="yt-feed" id="pmNextList"></div>
+  </div>
 </div>
 
 <!-- BOTTOM TASKBAR -->
@@ -241,6 +241,8 @@ function clearStage(el) {
 function closePlayerOnly() {
   playToken++;
   $("playerModal").classList.remove("active");
+  document.body.classList.remove("watching");
+  $("pmNextList").innerHTML = "";
   clearStage($("pmFrame"));
   updateTgBackButton();
 }
@@ -271,21 +273,30 @@ if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.BackButt
   });
 }
 
+function videoCard(it) {
+  return `
+    <div class="yt-card" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">
+      <div class="yt-thumb">
+        ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy" onerror="this.remove()">` : `<span>🎬</span>`}
+        <div class="yt-play">▶</div>
+      </div>
+      <div class="yt-info">
+        <div class="yt-title">${esc(it.title)}</div>
+      </div>
+    </div>`;
+}
+
+let playingUrl = "";
+
 function renderUpNext(currentUrl) {
-  const others = allVideos.filter(v => v.url !== currentUrl).slice(0, 15);
-  $("pmNextList").innerHTML = others.length
-    ? others.map(it => `
-      <div class="pm-next-item" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">
-        <div class="ni-thumb">
-          ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy" onerror="this.remove()">` : `<span>🎬</span>`}
-          <div class="ni-play">▶</div>
-        </div>
-        <div class="ni-body">
-          <div class="ni-title">${esc(it.title)}</div>
-        </div>
-      </div>`).join("")
-    : `<div style="color:#94a3b8;font-size:12px">No more videos right now.</div>`;
-  $("pmNextList").querySelectorAll(".pm-next-item").forEach(el => {
+  const others = allVideos.filter(v => v.url !== currentUrl);
+  for (let i = others.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [others[i], others[j]] = [others[j], others[i]];
+  }
+  $("pmNextList").innerHTML = others.slice(0, 40).map(videoCard).join("");
+  // Switching videos keeps one history entry, so Back returns straight to Home.
+  $("pmNextList").querySelectorAll(".yt-card").forEach(el => {
     el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster, false);
   });
 }
@@ -349,6 +360,10 @@ window.openPlayer = (url, title, poster = "", pushHist = true) => {
   if (pushHist) history.pushState({ player: true }, "", "#watch");
   $("playerModal").classList.add("active");
   $("pmTitle").textContent = title || "Video";
+  document.body.classList.add("watching");
+  playingUrl = url;
+  renderUpNext(url);
+  $("playerModal").scrollTop = 0;
   playInto($("pmFrame"), url);
   updateTgBackButton();
 };
@@ -365,20 +380,12 @@ function renderFeeds(items) {
     $("homeFeed").innerHTML = `<div class="empty">No videos found right now.</div>`;
     return;
   }
-  $("homeFeed").innerHTML = items.map(it => `
-    <div class="yt-card" data-url="${esc(it.url)}" data-title="${esc(it.title)}" data-poster="${esc(it.poster || "")}">
-      <div class="yt-thumb">
-        ${it.poster ? `<img src="${esc(it.poster)}" alt="" loading="lazy" onerror="this.remove()">` : `<span>🎬</span>`}
-        <div class="yt-play">▶</div>
-      </div>
-      <div class="yt-info">
-        <div class="yt-title">${esc(it.title)}</div>
-      </div>
-    </div>`).join("");
+  $("homeFeed").innerHTML = items.map(videoCard).join("");
   $("homeFeed").querySelectorAll(".yt-card").forEach(el => {
     el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
   });
-
+  // Opened straight into a video (bot link): fill the grid once videos arrive.
+  if ($("playerModal").classList.contains("active") && !$("pmNextList").children.length) renderUpNext(playingUrl);
 }
 
 let currentQuery = "";
