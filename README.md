@@ -3,7 +3,6 @@
 ReHub is a fast, lightweight video aggregator, REST API, and Telegram Mini App featuring:
 
 - **YouTube-style Home Feed** with sticky 16:9 watch player & **Up Next** banner cards
-- **Vertical Reels / Shorts Feed** with inline looping playback
 - **Telegram Mini App Profile** showing Telegram Avatar, Name, `@username`, TG ID, and Watch History
 - **Fresh Video Discovery** that rotates & shuffles latest videos on every reload
 - **No-Admin-Key Setup** powered by a simple line-by-line GitHub file (`data/sources.txt`)
