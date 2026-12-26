@@ -94,6 +94,8 @@ body,.player-modal{background:radial-gradient(520px 420px at 0% 0%,rgba(124,77,2
 .actions{display:flex;gap:10px;padding-bottom:6px}
 .action{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:999px;color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 .action svg{width:18px;height:18px}
+.action[aria-pressed="true"]{color:#c084fc}
+.action[aria-pressed="true"] svg{fill:currentColor}
 button:active,.action:active,.yt-card:active{transform:scale(.97)}
 .taskbar{left:14px;right:14px;bottom:max(10px,env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:8px 6px;border-radius:999px;background:rgba(30,32,48,.55);backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);border:1px solid var(--edge);box-shadow:var(--shine)}
 body{padding-bottom:96px}
@@ -130,9 +132,14 @@ body{padding-bottom:96px}
       </div>
     </div>
     <div class="stats-row" style="grid-template-columns:repeat(2,1fr)">
-      <div class="stat-box"><b id="statVideos">0</b><small>Videos</small></div>
+      <div class="stat-box"><b id="statSaved">0</b><small>Saved</small></div>
       <div class="stat-box"><b id="statHistory">0</b><small>History</small></div>
     </div>
+  </div>
+
+  <div class="card">
+    <b>Saved Videos</b>
+    <div id="savedRow" class="hist-row"></div>
   </div>
 
   <div class="card">
@@ -155,6 +162,7 @@ body{padding-bottom:96px}
   <div class="pm-body">
     <div class="pm-vtitle" id="pmTitle"></div>
     <div class="actions">
+      <button class="action" id="pmSave" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Save</span></button>
       <button class="action" id="pmShare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg>Share</button>
       <button class="action" id="pmDownload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>Download</button>
     </div>
@@ -180,6 +188,7 @@ body{padding-bottom:96px}
 <script>
 const $ = id => document.getElementById(id);
 const HIST_KEY = "rehub_history_v1";
+const SAVED_KEY = "rehub_saved_v1";
 let allVideos = [];
 
 function esc(s) {
@@ -203,28 +212,39 @@ function esc(s) {
   }
 })();
 
-// History helpers
-function getHistory() {
-  try { const a = JSON.parse(localStorage.getItem(HIST_KEY) || "[]"); return Array.isArray(a) ? a : []; }
+// History and saved videos, kept on this device
+function readList(key) {
+  try { const a = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(a) ? a : []; }
   catch { return []; }
 }
-function addHistory(item) {
-  const next = [item, ...getHistory().filter(x => x.url !== item.url)].slice(0, 20);
-  try { localStorage.setItem(HIST_KEY, JSON.stringify(next)); } catch {}
-  renderHistory();
+function writeList(key, list) {
+  try { localStorage.setItem(key, JSON.stringify(list)); } catch {}
 }
-function renderHistory() {
-  const h = getHistory();
-  $("statHistory").textContent = h.length;
-  $("histRow").innerHTML = h.length
-    ? h.map(i => `<div class="hist-card" data-url="${esc(i.url)}" data-title="${esc(i.title)}" data-poster="${esc(i.poster || "")}">
+function renderRow(rowId, list, emptyText) {
+  const row = $(rowId);
+  row.innerHTML = list.length
+    ? list.map(i => `<div class="hist-card" data-url="${esc(i.url)}" data-title="${esc(i.title)}" data-poster="${esc(i.poster || "")}">
         ${i.poster ? `<img src="${esc(i.poster)}" alt="" loading="lazy">` : `<div style="height:76px;display:flex;align-items:center;justify-content:center;color:#a78bfa">🎬</div>`}
         <div>${esc(i.title)}</div>
       </div>`).join("")
-    : `<div style="color:#94a3b8;font-size:12px">No watch history yet.</div>`;
-  $("histRow").querySelectorAll(".hist-card").forEach(el => {
+    : `<div style="color:#94a3b8;font-size:12px">${emptyText}</div>`;
+  row.querySelectorAll(".hist-card").forEach(el => {
     el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
   });
+}
+function addHistory(item) {
+  writeList(HIST_KEY, [item, ...readList(HIST_KEY).filter(x => x.url !== item.url)].slice(0, 20));
+  renderHistory();
+}
+function renderHistory() {
+  const h = readList(HIST_KEY);
+  $("statHistory").textContent = h.length;
+  renderRow("histRow", h, "No watch history yet.");
+}
+function renderSaved() {
+  const saved = readList(SAVED_KEY);
+  $("statSaved").textContent = saved.length;
+  renderRow("savedRow", saved, "Tap Save under a video to keep it here.");
 }
 $("clearHistBtn").onclick = () => {
   localStorage.removeItem(HIST_KEY);
@@ -239,7 +259,7 @@ function switchTab(t, push = true) {
   if (btn) btn.classList.add("active");
   const view = $("view-" + t);
   if (view) view.classList.add("active");
-  if (t === "profile") { renderHistory(); }
+  if (t === "profile") { renderHistory(); renderSaved(); }
   if (push && location.hash !== "#" + t) {
     history.pushState({ tab: t }, "", "#" + t);
   }
@@ -315,6 +335,13 @@ function videoCard(it) {
 }
 
 let playingUrl = "";
+let playing = null;
+
+function updateSaveButton() {
+  const saved = readList(SAVED_KEY).some(x => x.url === playingUrl);
+  $("pmSave").setAttribute("aria-pressed", saved);
+  $("pmSave").querySelector("span").textContent = saved ? "Saved" : "Save";
+}
 
 function renderUpNext(currentUrl) {
   const others = allVideos.filter(v => v.url !== currentUrl);
@@ -426,6 +453,8 @@ window.openPlayer = (url, title, poster = "", pushHist = true) => {
   $("pmTitle").textContent = title || "Video";
   document.body.classList.add("watching");
   playingUrl = url;
+  playing = { url, title, poster };
+  updateSaveButton();
   renderUpNext(url);
   $("playerModal").scrollTop = 0;
   playInto($("pmFrame"), url);
@@ -438,6 +467,14 @@ function toast(text) {
   clearTimeout(el.timer);
   el.timer = setTimeout(() => { el.style.display = "none"; }, 2500);
 }
+
+$("pmSave").onclick = () => {
+  const saved = readList(SAVED_KEY);
+  const others = saved.filter(x => x.url !== playing.url);
+  writeList(SAVED_KEY, others.length < saved.length ? others : [playing, ...saved].slice(0, 100));
+  updateSaveButton();
+  renderSaved();
+};
 
 $("pmShare").onclick = async () => {
   const title = $("pmTitle").textContent;
@@ -488,7 +525,6 @@ $("pmClose").onclick = () => {
 // Render Home (website/source names hidden)
 function renderFeeds(items) {
   allVideos = items;
-  $("statVideos").textContent = items.length;
   if (!items.length) {
     $("homeFeed").innerHTML = `<div class="empty">No videos found right now.</div>`;
     return;
@@ -543,6 +579,7 @@ $("searchForm").onsubmit = e => {
 };
 
 renderHistory();
+renderSaved();
 
 (function handleLaunch() {
   const p = new URLSearchParams(window.location.search);
