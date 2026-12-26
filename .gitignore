@@ -2,3 +2,7 @@ node_modules/
 .env
 data/sources.json
 *.log
+.netlify/
+.wrangler/
+.vercel/
+.dev.vars

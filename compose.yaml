@@ -1,0 +1,10 @@
+# docker compose up -d  (reads BOT_TOKEN and SOURCES_KEY from .env)
+services:
+  rehub:
+    build: .
+    env_file: .env
+    environment:
+      PORT: 8080
+    ports:
+      - "8080:8080"
+    restart: unless-stopped

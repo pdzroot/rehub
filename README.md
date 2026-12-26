@@ -34,6 +34,9 @@ Keep `SOURCES_KEY` unchanged: codes made with one key can't be read with another
 - `GET /api/download?url=<encodedUrl>` — Download a video as MP4
 - `GET /api/bot/status` — Check Telegram bot connection status
 
+## Deploy
+Docker, Railway, Render, Vercel, Netlify and Cloudflare: see [DEPLOY.md](DEPLOY.md).
+
 ## Run Locally
 ```bash
 npm install
