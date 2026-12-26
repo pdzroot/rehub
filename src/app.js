@@ -3,6 +3,7 @@ const express = require("express");
 const crypto = require("crypto");
 const { Readable } = require("stream");
 const secrets = require("./secrets");
+const channel = require("./channel");
 const { siteFor } = require("./sites");
 const cors = require("cors");
 const fs = require("fs");
@@ -87,6 +88,25 @@ app.get("/api/bot/status", (_, res) => res.json(app.locals.botStatus()));
 app.get("/api/sources", (_, res) => {
   res.json({ storage: "github-file", count: readData().sources.length });
 });
+
+// With CHANNEL_LINK set, videos are only for channel members using the bot's mini app.
+async function membersOnly(req, res, next) {
+  if (!channel.gateOn()) return next();
+  const userId = channel.userFromInitData(req.get("X-Telegram-Init-Data")) || channel.userFromTicket(req.query.t);
+  if (userId && (await channel.isMember(userId))) {
+    req.userId = userId;
+    return next();
+  }
+  const bot = app.locals.botStatus().username;
+  res.status(403).json({
+    error: "Join our channel to watch.",
+    join: channel.channelLink(),
+    inTelegram: Boolean(userId),
+    bot: bot ? `https://t.me/${bot}` : "",
+  });
+}
+app.use(["/api/videos", "/api/search", "/api/play", "/api/download", "/api/share", "/api/open", "/api/ticket"], membersOnly);
+app.get("/api/ticket", (req, res) => res.json({ ticket: req.userId ? channel.makeTicket(req.userId) : "" }));
 
 // Encrypt only: there is deliberately no endpoint that lists or decrypts sources.txt.
 app.post("/api/encrypt", (req, res) => {

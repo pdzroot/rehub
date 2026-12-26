@@ -24,6 +24,8 @@ Keep `SOURCES_KEY` unchanged: codes made with one key can't be read with another
 | `SOURCES_KEY` | Secret that encrypts the source links |
 | `BOT_TOKEN` | Telegram bot token from `@BotFather` |
 | `APP_URL` | Address the bot's **Open** menu button uses (default: `https://husantub.up.railway.app`) |
+| `CHANNEL_LINK` | Channel users must join before the bot and mini app work, e.g. `https://t.me/yourchannel`. Make the bot an admin there. Empty = open to all |
+| `CHANNEL_ID` | Only for private channels (invite link): the channel's `-100...` id |
 | `REQUEST_TIMEOUT_MS` | Upstream fetch timeout in ms (default: `12000`) |
 
 The bot's menu button says **Open** and opens the app. To change its text or link, use `@BotFather`: `/mybots` → your bot → **Bot Settings** → **Menu Button**. The bot keeps what you set there.

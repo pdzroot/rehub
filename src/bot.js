@@ -1,5 +1,6 @@
 const { searchSources, browseSources, resolveFiles, extractPlayable } = require("./source-engine");
 const { hlsToMp4 } = require("./hls");
+const channel = require("./channel");
 
 const BOT_TOKEN = String(process.env.BOT_TOKEN || "").trim();
 
@@ -254,6 +255,18 @@ async function setupMenu() {
   console.log(`[TG Bot] Menu button: ${botStatus.menuButton}`);
 }
 
+// True when the user may use the bot; otherwise asks them to join the channel.
+async function requireJoin(chatId, userId) {
+  if (await channel.isMember(userId)) return true;
+  await sendText(chatId, "🔒 <b>Pehle hamara channel join karo.</b>\nJoin karne ke baad neeche <b>Maine join kar liya</b> dabao.", {
+    inline_keyboard: [
+      [{ text: "📢 Channel join karo", url: channel.channelLink() }],
+      [{ text: "✅ Maine join kar liya", callback_data: "check_join" }],
+    ],
+  });
+  return false;
+}
+
 async function handleUpdate(update, getSourcesFn) {
   if (update?.callback_query) {
     const cb = update.callback_query;
@@ -265,6 +278,12 @@ async function handleUpdate(update, getSourcesFn) {
     if (!chatId) return;
 
     if (data === "nav_noop") return;
+    if (!(await requireJoin(chatId, cb.from?.id))) return;
+
+    if (data === "check_join") {
+      await sendText(chatId, "✅ Shukriya! Ab <code>/videos</code> bhejo ya koi naam likho.", MENU_MARKUP);
+      return;
+    }
 
     if (data === "cmd_videos") {
       await onlyOnce(chatId, () => handleBrowseVideos(chatId, getSourcesFn));
@@ -294,6 +313,8 @@ async function handleUpdate(update, getSourcesFn) {
   const rawText = String(msg.text || "").trim();
   // Strip @BotUsername from commands like /start@MyBot
   const cmd = rawText.split(/\s+/)[0].split("@")[0].toLowerCase();
+
+  if (rawText && !(await requireJoin(chatId, msg.from?.id))) return;
 
   if (cmd === "/start" || cmd === "/help" || cmd === "/open") {
     const welcome =
