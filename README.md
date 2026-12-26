@@ -6,7 +6,7 @@ ReHub is a fast, lightweight video aggregator, REST API, and Telegram Mini App f
 - **Telegram Mini App Profile** showing Telegram Avatar, Name, `@username`, TG ID, and Watch History
 - **Fresh Video Discovery** that rotates & shuffles latest videos on every reload
 - **No-Admin-Key Setup** powered by a simple line-by-line GitHub file (`data/sources.txt`)
-- **Telegram Bot Integration** with `/start`, `/videos`, `/open`, `Next / Prev` buttons, direct MP4 streaming, and `protect_content` (no forwarding/saving)
+- **Telegram Bot** that sends videos straight into the chat (`/videos`, search, Next / Prev), free to forward and save. Videos over 50 MB are skipped.
 
 ## Quick Setup
 
@@ -23,7 +23,6 @@ Keep `SOURCES_KEY` unchanged: codes made with one key can't be read with another
 | `PORT` | Server port (default: `3000`) |
 | `SOURCES_KEY` | Secret that encrypts the source links |
 | `BOT_TOKEN` | Telegram bot token from `@BotFather` |
-| `WEB_APP_URL` | Your deployed HTTPS URL (e.g. `https://your-domain.example.com`) |
 | `REQUEST_TIMEOUT_MS` | Upstream fetch timeout in ms (default: `12000`) |
 
 ### 3. API Endpoints

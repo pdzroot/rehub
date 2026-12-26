@@ -1,28 +1,6 @@
-const { searchSources, browseSources, extractPlayable } = require("./source-engine");
-const { seal } = require("./secrets");
+const { searchSources, browseSources, resolveFiles } = require("./source-engine");
 
 const BOT_TOKEN = String(process.env.BOT_TOKEN || "").trim();
-
-function resolveWebAppUrl() {
-  const candidates = [
-    process.env.WEB_APP_URL,
-    process.env.RENDER_EXTERNAL_URL,
-    process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "",
-    process.env.RAILWAY_STATIC_URL ? `https://${process.env.RAILWAY_STATIC_URL}` : "",
-    "https://rehub.up.railway.app",
-  ];
-  for (const raw of candidates) {
-    const clean = String(raw || "").trim().replace(/\/+$/, "");
-    if (!clean) continue;
-    try {
-      const u = new URL(clean.includes("://") ? clean : `https://${clean}`);
-      if (u.protocol === "https:") return u.origin;
-    } catch {}
-  }
-  return "";
-}
-
-const WEB_APP_URL = resolveWebAppUrl();
 
 // In-memory session pagination store: chatId -> { results, index, query }
 const userSessions = new Map();
@@ -32,7 +10,6 @@ const botStatus = {
   configured: Boolean(BOT_TOKEN),
   running: false,
   username: null,
-  webAppUrl: WEB_APP_URL || null,
   lastError: null,
 };
 
@@ -50,13 +27,15 @@ function escapeHtml(text) {
   }[c]));
 }
 
+// A FormData body uploads a file; anything else is sent as JSON.
 async function tgCall(method, body = {}) {
   if (!BOT_TOKEN) return { ok: false, description: "BOT_TOKEN not set" };
   try {
     const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      ...(body instanceof FormData
+        ? { body }
+        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     });
     const data = await res.json();
     if (!data?.ok) {
@@ -71,177 +50,138 @@ async function tgCall(method, body = {}) {
   }
 }
 
-function buildMenuMarkup(query = "") {
-  const keyboard = [];
-  if (WEB_APP_URL) {
-    const targetUrl = query ? `${WEB_APP_URL}/?q=${encodeURIComponent(query)}` : WEB_APP_URL;
-    keyboard.push([{ text: "🎬 Open ReHub App", web_app: { url: targetUrl } }]);
-  }
-  keyboard.push([{ text: "📺 Browse Videos (/videos)", callback_data: "cmd_videos" }]);
-  return { inline_keyboard: keyboard };
-}
+const MENU_MARKUP = { inline_keyboard: [[{ text: "📺 Videos dekho", callback_data: "cmd_videos" }]] };
 
-async function sendProtectedText(chatId, html, replyMarkup = undefined) {
-  const body = {
-    chat_id: chatId,
-    text: html,
-    parse_mode: "HTML",
-    protect_content: true,
-    disable_web_page_preview: true,
-  };
+async function sendText(chatId, html, replyMarkup = undefined) {
+  const body = { chat_id: chatId, text: html, parse_mode: "HTML", disable_web_page_preview: true };
   if (replyMarkup) body.reply_markup = replyMarkup;
   return await tgCall("sendMessage", body);
 }
 
-async function sendVideoCard(chatId, messageId = null) {
+// Telegram bots can upload at most 50 MB.
+const MAX_UPLOAD_BYTES = 49 * 1024 * 1024;
+
+// Telegram's id for videos already uploaded, so Prev/Next doesn't upload them again.
+const fileIds = new Map();
+
+// The best-quality file that fits, or null when every quality is too big.
+async function downloadForTelegram(pageUrl) {
+  for (const url of await resolveFiles(pageUrl)) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 120000);
+    try {
+      const res = await fetch(url, { signal: abort.signal, headers: { Referer: new URL(pageUrl).origin + "/" } });
+      const length = Number(res.headers.get("content-length"));
+      if (!res.ok || !length || length > MAX_UPLOAD_BYTES) continue;
+      return new Blob([await res.arrayBuffer()], { type: "video/mp4" });
+    } catch (e) {
+      console.warn("[TG Bot] Video download failed:", e.message);
+    } finally {
+      clearTimeout(timer);
+      abort.abort();
+    }
+  }
+  return null;
+}
+
+// Sends the video as a new message, or swaps it into the message being paged.
+async function deliverVideo(chatId, messageId, item, caption, markup) {
+  const cached = fileIds.get(item.url);
+  const file = cached ? null : await downloadForTelegram(item.url);
+  if (!cached && !file) return false;
+
+  const media = {
+    type: "video",
+    media: cached || "attach://clip",
+    caption,
+    parse_mode: "HTML",
+    supports_streaming: true,
+  };
+  const fields = messageId
+    ? { chat_id: chatId, message_id: messageId, media, reply_markup: markup }
+    : { chat_id: chatId, video: media.media, caption, parse_mode: "HTML", supports_streaming: true, reply_markup: markup };
+
+  let body = fields;
+  if (file) {
+    body = new FormData();
+    for (const [name, value] of Object.entries(fields)) {
+      body.append(name, typeof value === "object" ? JSON.stringify(value) : String(value));
+    }
+    body.set(messageId ? "clip" : "video", file, "video.mp4");
+  }
+
+  const res = await tgCall(messageId ? "editMessageMedia" : "sendVideo", body);
+  const fileId = res?.result?.video?.file_id;
+  if (fileId) fileIds.set(item.url, fileId);
+  return Boolean(res?.ok);
+}
+
+// step is the paging direction: videos that can't be sent are skipped that way.
+async function sendVideoCard(chatId, messageId = null, step = 1) {
   const session = userSessions.get(chatId);
-  if (!session || !session.results?.length) {
-    await sendProtectedText(chatId, "❌ Koi video nahi mila. <code>/videos</code> ya koi naam bhejo.");
+  if (!session?.results?.length) {
+    await sendText(chatId, "❌ Koi video nahi mila. <code>/videos</code> ya koi naam bhejo.");
     return;
   }
 
-  const { results, index } = session;
-  const item = results[index];
+  const { results } = session;
   const total = results.length;
-  const currentNum = index + 1;
 
-  let streamData = null;
+  for (let index = session.index, tries = 0; index >= 0 && index < total && tries < 6; index += step, tries++) {
+    const item = results[index];
+    const navRow = [];
+    if (index > 0) navRow.push({ text: "⬅️ Prev", callback_data: "nav_prev" });
+    navRow.push({ text: `${index + 1} / ${total}`, callback_data: "nav_noop" });
+    if (index < total - 1) navRow.push({ text: "Next ➡️", callback_data: "nav_next" });
+
+    await tgCall("sendChatAction", { chat_id: chatId, action: "upload_video" });
+    let sent = false;
+    try {
+      sent = await deliverVideo(chatId, messageId, item, `🎬 <b>${escapeHtml(item.title)}</b>`, { inline_keyboard: [navRow] });
+    } catch (e) {
+      console.warn("[TG Bot] Could not send video:", e.message);
+    }
+    if (sent) {
+      session.index = index;
+      return;
+    }
+  }
+
+  await sendText(chatId, "⚠️ Yeh videos Telegram ke liye bahut badi hain (50 MB limit). <code>/videos</code> dobara bhejo.");
+}
+
+// One upload per chat at a time, so repeated taps don't pile up.
+const busyChats = new Set();
+
+async function onlyOnce(chatId, task) {
+  if (busyChats.has(chatId)) return;
+  busyChats.add(chatId);
   try {
-    streamData = await extractPlayable(item.url);
-  } catch {}
-
-  const hasDirect = streamData?.sources?.length > 0;
-  const directMp4 = (streamData?.sources || []).find(
-    (s) => s?.url && !s.isM3U8 && !s.isPreview && /^https:\/\//i.test(s.url)
-  );
-  const embedUrl = streamData?.embedUrl || "";
-  const streamBadge = directMp4
-    ? "✅ Direct Video"
-    : hasDirect
-      ? "✅ Stream Ready"
-      : embedUrl
-        ? "🎬 Player Ready"
-        : "🔗 Ready in App";
-
-  const inline_keyboard = [];
-  if (WEB_APP_URL) {
-    const code = seal(item.url);
-    const playUrl = `${WEB_APP_URL}/?${code ? "v=" + encodeURIComponent(code) : "play=" + encodeURIComponent(item.url)}`;
-    inline_keyboard.push([{ text: "▶️ Watch in App", web_app: { url: playUrl } }]);
+    await task();
+  } finally {
+    busyChats.delete(chatId);
   }
-
-  const navRow = [];
-  if (index > 0) navRow.push({ text: "⬅️ Prev", callback_data: "nav_prev" });
-  navRow.push({ text: `${currentNum} / ${total}`, callback_data: "nav_noop" });
-  if (index < total - 1) navRow.push({ text: "Next ➡️", callback_data: "nav_next" });
-  inline_keyboard.push(navRow);
-
-  const caption =
-    `🎬 <b>${escapeHtml(item.title)}</b>\n\n` +
-    `⚡ <b>Status:</b> ${streamBadge}\n` +
-    `🔒 <i>Forward / Save disabled</i>`;
-
-  const markup = { inline_keyboard };
-
-  // Try sending direct MP4 video inside Telegram first (no external link needed!)
-  if (directMp4?.url && !messageId) {
-    const videoRes = await tgCall("sendVideo", {
-      chat_id: chatId,
-      video: directMp4.url,
-      caption,
-      parse_mode: "HTML",
-      supports_streaming: true,
-      protect_content: true,
-      reply_markup: markup,
-    });
-    if (videoRes?.ok) return;
-  }
-
-  // Update existing message if navigating with Next/Prev
-  if (messageId) {
-    if (directMp4?.url) {
-      const editVid = await tgCall("editMessageMedia", {
-        chat_id: chatId,
-        message_id: messageId,
-        media: {
-          type: "video",
-          media: directMp4.url,
-          caption,
-          parse_mode: "HTML",
-          supports_streaming: true,
-        },
-        reply_markup: markup,
-      });
-      if (editVid?.ok) return;
-    }
-    if (item.poster && /^https:\/\//i.test(item.poster)) {
-      const editMedia = await tgCall("editMessageMedia", {
-        chat_id: chatId,
-        message_id: messageId,
-        media: {
-          type: "photo",
-          media: item.poster,
-          caption,
-          parse_mode: "HTML",
-        },
-        reply_markup: markup,
-      });
-      if (editMedia?.ok) return;
-    }
-    const editText = await tgCall("editMessageText", {
-      chat_id: chatId,
-      message_id: messageId,
-      text: caption,
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-      reply_markup: markup,
-    });
-    if (editText?.ok) return;
-    const editCap = await tgCall("editMessageCaption", {
-      chat_id: chatId,
-      message_id: messageId,
-      caption,
-      parse_mode: "HTML",
-      reply_markup: markup,
-    });
-    if (editCap?.ok) return;
-  }
-
-  // Send a fresh protected message (photo first, fallback to text if site blocks Telegram hotlink)
-  if (item.poster && /^https:\/\//i.test(item.poster)) {
-    const photoRes = await tgCall("sendPhoto", {
-      chat_id: chatId,
-      photo: item.poster,
-      caption,
-      parse_mode: "HTML",
-      protect_content: true,
-      reply_markup: markup,
-    });
-    if (photoRes?.ok) return;
-  }
-
-  await sendProtectedText(chatId, caption, markup);
 }
 
 async function handleBrowseVideos(chatId, getSourcesFn) {
   const sources = (typeof getSourcesFn === "function" ? getSourcesFn() : []).filter((s) => s.enabled);
   if (!sources.length) {
-    await sendProtectedText(chatId, "⚠️ Abhi koi source link add nahi hai. GitHub ki <code>data/sources.txt</code> mein links add karo.");
+    await sendText(chatId, "⚠️ Abhi koi source link add nahi hai. GitHub ki <code>data/sources.txt</code> mein links add karo.");
     return;
   }
 
-  await sendProtectedText(chatId, "📺 Videos load ho rahi hain, thoda wait karo...");
+  await sendText(chatId, "📺 Videos load ho rahi hain, thoda wait karo...");
 
   let results = [];
   try {
     results = await browseSources(sources);
   } catch (e) {
-    await sendProtectedText(chatId, `❌ Error loading videos: ${escapeHtml(e.message)}`);
+    await sendText(chatId, `❌ Error loading videos: ${escapeHtml(e.message)}`);
     return;
   }
 
   if (!results.length) {
-    await sendProtectedText(chatId, "❌ Abhi koi video link nahi mila. <code>/videos keyword</code> try karo.");
+    await sendText(chatId, "❌ Abhi koi video link nahi mila. <code>/videos keyword</code> try karo.");
     return;
   }
 
@@ -252,23 +192,23 @@ async function handleBrowseVideos(chatId, getSourcesFn) {
 async function handleSearchAndSend(chatId, query, getSourcesFn) {
   const sources = (typeof getSourcesFn === "function" ? getSourcesFn() : []).filter((s) => s.enabled);
   if (!sources.length) {
-    await sendProtectedText(chatId, "⚠️ Abhi koi source link add nahi hai. GitHub ki <code>data/sources.txt</code> mein links add karo.");
+    await sendText(chatId, "⚠️ Abhi koi source link add nahi hai. GitHub ki <code>data/sources.txt</code> mein links add karo.");
     return;
   }
 
-  await sendProtectedText(chatId, `🔍 Search ho raha hai: <b>${escapeHtml(query)}</b>...`);
+  await sendText(chatId, `🔍 Search ho raha hai: <b>${escapeHtml(query)}</b>...`);
 
   let valid = [];
   try {
     const results = await searchSources(sources, query);
     valid = results.filter((r) => !r.error);
   } catch (e) {
-    await sendProtectedText(chatId, `❌ Search error: ${escapeHtml(e.message)}`);
+    await sendText(chatId, `❌ Search error: ${escapeHtml(e.message)}`);
     return;
   }
 
   if (!valid.length) {
-    await sendProtectedText(chatId, `❌ <b>${escapeHtml(query)}</b> ke liye kuch nahi mila. Koi aur naam try karo.`);
+    await sendText(chatId, `❌ <b>${escapeHtml(query)}</b> ke liye kuch nahi mila. Koi aur naam try karo.`);
     return;
   }
 
@@ -289,23 +229,23 @@ async function handleUpdate(update, getSourcesFn) {
     if (data === "nav_noop") return;
 
     if (data === "cmd_videos") {
-      await handleBrowseVideos(chatId, getSourcesFn);
+      await onlyOnce(chatId, () => handleBrowseVideos(chatId, getSourcesFn));
       return;
     }
 
     const session = userSessions.get(chatId);
     if (!session) {
-      await sendProtectedText(chatId, "⚠️ Session expire ho gaya. <code>/videos</code> dobara bhejo.");
+      await sendText(chatId, "⚠️ Session expire ho gaya. <code>/videos</code> dobara bhejo.");
       return;
     }
 
-    if (data === "nav_next" && session.index < session.results.length - 1) {
-      session.index += 1;
-      await sendVideoCard(chatId, messageId);
-    } else if (data === "nav_prev" && session.index > 0) {
-      session.index -= 1;
-      await sendVideoCard(chatId, messageId);
-    }
+    const step = data === "nav_next" ? 1 : data === "nav_prev" ? -1 : 0;
+    const target = session.index + step;
+    if (!step || target < 0 || target >= session.results.length) return;
+    await onlyOnce(chatId, async () => {
+      session.index = target;
+      await sendVideoCard(chatId, messageId, step);
+    });
     return;
   }
 
@@ -316,46 +256,27 @@ async function handleUpdate(update, getSourcesFn) {
   // Strip @BotUsername from commands like /start@MyBot
   const cmd = rawText.split(/\s+/)[0].split("@")[0].toLowerCase();
 
-  if (cmd === "/start" || cmd === "/help") {
-    const webHint = WEB_APP_URL
-      ? ""
-      : "\n\n<i>Note: Mini App button dikhane ke liye hosting env mein <code>WEB_APP_URL</code> (https://...) set karo.</i>";
+  if (cmd === "/start" || cmd === "/help" || cmd === "/open") {
     const welcome =
       `👋 <b>Welcome to ReHub Bot!</b>\n\n` +
       `📌 <b>Commands:</b>\n` +
-      `• <code>/videos</code> — Videos dekho (Next / Prev buttons ke saath)\n` +
-      `• <code>/videos name</code> — Koi bhi video search karo\n` +
-      `• <code>/open</code> — Telegram ke andar Web App kholo\n\n` +
-      `Ya seedha koi bhi video naam likh kar bhej do!` +
-      webHint;
-    await sendProtectedText(chatId, welcome, buildMenuMarkup());
-    return;
-  }
-
-  if (cmd === "/open") {
-    if (!WEB_APP_URL) {
-      await sendProtectedText(
-        chatId,
-        "⚠️ <code>WEB_APP_URL</code> set nahi hai. Hosting env variables mein apni HTTPS site URL add karo."
-      );
-      return;
-    }
-    await sendProtectedText(chatId, "👇 ReHub App open karne ke liye button dabao:", buildMenuMarkup());
+      `• <code>/videos</code> — Videos yahin chat mein dekho (Next / Prev)\n` +
+      `• <code>/videos name</code> — Koi bhi video search karo\n\n` +
+      `Ya seedha koi bhi video naam likh kar bhej do!`;
+    await sendText(chatId, welcome, MENU_MARKUP);
     return;
   }
 
   if (cmd === "/videos") {
     const query = rawText.replace(/^\/videos(?:@\S+)?\s*/i, "").trim();
-    if (!query) {
-      await handleBrowseVideos(chatId, getSourcesFn);
-    } else {
-      await handleSearchAndSend(chatId, query, getSourcesFn);
-    }
+    await onlyOnce(chatId, () =>
+      query ? handleSearchAndSend(chatId, query, getSourcesFn) : handleBrowseVideos(chatId, getSourcesFn)
+    );
     return;
   }
 
   if (rawText && !rawText.startsWith("/")) {
-    await handleSearchAndSend(chatId, rawText, getSourcesFn);
+    await onlyOnce(chatId, () => handleSearchAndSend(chatId, rawText, getSourcesFn));
   }
 }
 
@@ -388,7 +309,7 @@ async function startBot(getSourcesFn) {
     console.log("[TG Bot] Skipped: BOT_TOKEN is empty. Set BOT_TOKEN in hosting env variables.");
     return;
   }
-  console.log(`[TG Bot] Initializing (WEB_APP_URL=${WEB_APP_URL || "not set"})...`);
+  console.log("[TG Bot] Initializing...");
 
   const me = await tgCall("getMe", {});
   if (!me?.ok) {
@@ -404,13 +325,13 @@ async function startBot(getSourcesFn) {
   // Register command list inside Telegram
   await tgCall("setMyCommands", {
     commands: [
-      { command: "start", description: "Start ReHub Bot & Open App" },
+      { command: "start", description: "Start ReHub Bot" },
       { command: "videos", description: "Browse or search videos with Next button" },
-      { command: "open", description: "Open ReHub Mini App" },
     ],
   });
 
-  // Do NOT call setChatMenuButton here so @BotFather's saved menu button URL is never overwritten.
+  // Show the command list beside the text box instead of an "Open App" button.
+  await tgCall("setChatMenuButton", { menu_button: { type: "commands" } });
 
   pollLoop(getSourcesFn, 0);
 }
