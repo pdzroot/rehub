@@ -3,6 +3,7 @@ const express = require("express");
 const crypto = require("crypto");
 const { Readable } = require("stream");
 const secrets = require("./secrets");
+const { siteFor } = require("./sites");
 const cors = require("cors");
 const fs = require("fs");
 const path = require("path");
@@ -158,9 +159,16 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
+// The server only fetches pages of the sites it serves, never any address it is handed.
+function isAllowedPage(url) {
+  if (/\.(mp4|m3u8)(\?|$)/i.test(url) || siteFor(url)) return true; // media URLs aren't fetched
+  const host = new URL(url).hostname;
+  return readData().sources.some((s) => s.domain === host);
+}
+
 app.get("/api/play", async (req, res) => {
   const url = String(req.query.url || "").trim();
-  if (!validUrl(url)) return res.status(400).json({ error: "Pass a valid ?url=https://..." });
+  if (!validUrl(url) || !isAllowedPage(url)) return res.status(400).json({ error: "Pass a valid ?url=https://..." });
   try {
     res.json(await extractPlayable(url));
   } catch (e) {
@@ -175,6 +183,9 @@ app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/")) return next();
   res.sendFile(path.join(__dirname, "../public/index.html"));
 });
+
+// Exit at once on redeploy, so the old bot stops polling before the new one starts.
+process.on("SIGTERM", () => process.exit(0));
 
 const port = Number(process.env.PORT || 3000);
 app.listen(port, () => {

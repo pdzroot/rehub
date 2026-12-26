@@ -1,4 +1,5 @@
-const { searchSources, browseSources, resolveFiles } = require("./source-engine");
+const { searchSources, browseSources, resolveFiles, extractPlayable } = require("./source-engine");
+const { hlsToMp4 } = require("./hls");
 
 const BOT_TOKEN = String(process.env.BOT_TOKEN || "").trim();
 
@@ -81,7 +82,9 @@ async function downloadForTelegram(pageUrl) {
       abort.abort();
     }
   }
-  return null;
+  // Every MP4 is too big: build a smaller one from the stream.
+  const stream = (await extractPlayable(pageUrl)).sources.find((v) => v.isM3U8);
+  return stream ? hlsToMp4(stream.url, new URL(pageUrl).origin + "/", MAX_UPLOAD_BYTES) : null;
 }
 
 // Sends the video as a new message, or swaps it into the message being paged.
@@ -127,7 +130,7 @@ async function sendVideoCard(chatId, messageId = null, step = 1) {
   const { results } = session;
   const total = results.length;
 
-  for (let index = session.index, tries = 0; index >= 0 && index < total && tries < 6; index += step, tries++) {
+  for (let index = session.index, tries = 0; index >= 0 && index < total && tries < 15; index += step, tries++) {
     const item = results[index];
     const navRow = [];
     if (index > 0) navRow.push({ text: "⬅️ Prev", callback_data: "nav_prev" });
@@ -147,14 +150,17 @@ async function sendVideoCard(chatId, messageId = null, step = 1) {
     }
   }
 
-  await sendText(chatId, "⚠️ Yeh videos Telegram ke liye bahut badi hain (50 MB limit). <code>/videos</code> dobara bhejo.");
+  await sendText(chatId, "⚠️ Yeh videos abhi bheji nahi ja saki. <code>/videos</code> dobara bhejo.");
 }
 
 // One upload per chat at a time, so repeated taps don't pile up.
 const busyChats = new Set();
 
 async function onlyOnce(chatId, task) {
-  if (busyChats.has(chatId)) return;
+  if (busyChats.has(chatId)) {
+    await sendText(chatId, "⏳ Pichli video abhi aa rahi hai, thoda ruko.");
+    return;
+  }
   busyChats.add(chatId);
   try {
     await task();
@@ -216,6 +222,29 @@ async function handleSearchAndSend(chatId, query, getSourcesFn) {
   await sendVideoCard(chatId);
 }
 
+const COMMANDS = [
+  { command: "start", description: "Start ReHub Bot" },
+  { command: "videos", description: "Browse or search videos with Next button" },
+];
+
+// A menu button saved for one chat beats the bot's default, so set it per chat too.
+const menuSetFor = new Set();
+
+async function showCommandMenu(chatId) {
+  if (menuSetFor.has(chatId)) return;
+  menuSetFor.add(chatId);
+  await tgCall("setChatMenuButton", { chat_id: chatId, menu_button: { type: "commands" } });
+}
+
+async function setupCommandMenu() {
+  await tgCall("setMyCommands", { commands: COMMANDS });
+  await tgCall("setMyCommands", { commands: COMMANDS, scope: { type: "all_private_chats" } });
+  await tgCall("setChatMenuButton", { menu_button: { type: "commands" } });
+  const button = await tgCall("getChatMenuButton", {});
+  botStatus.menuButton = button?.result?.type || null;
+  console.log(`[TG Bot] Menu button: ${botStatus.menuButton}`);
+}
+
 async function handleUpdate(update, getSourcesFn) {
   if (update?.callback_query) {
     const cb = update.callback_query;
@@ -252,6 +281,7 @@ async function handleUpdate(update, getSourcesFn) {
   const msg = update?.message;
   if (!msg || !msg.chat?.id) return;
   const chatId = msg.chat.id;
+  if (msg.chat.type === "private") await showCommandMenu(chatId);
   const rawText = String(msg.text || "").trim();
   // Strip @BotUsername from commands like /start@MyBot
   const cmd = rawText.split(/\s+/)[0].split("@")[0].toLowerCase();
@@ -287,6 +317,7 @@ async function pollLoop(getSourcesFn, offset = 0) {
     try {
       const data = await tgCall("getUpdates", { offset, timeout: 25 });
       if (data?.ok && Array.isArray(data.result)) {
+        botStatus.lastError = null;
         for (const u of data.result) {
           offset = u.update_id + 1;
           handleUpdate(u, getSourcesFn).catch((e) => {
@@ -322,16 +353,7 @@ async function startBot(getSourcesFn) {
   // Remove any old webhook so long-polling receives every /start and /videos message
   await tgCall("deleteWebhook", { drop_pending_updates: false });
 
-  // Register command list inside Telegram
-  await tgCall("setMyCommands", {
-    commands: [
-      { command: "start", description: "Start ReHub Bot" },
-      { command: "videos", description: "Browse or search videos with Next button" },
-    ],
-  });
-
-  // Show the command list beside the text box instead of an "Open App" button.
-  await tgCall("setChatMenuButton", { menu_button: { type: "commands" } });
+  await setupCommandMenu();
 
   pollLoop(getSourcesFn, 0);
 }
