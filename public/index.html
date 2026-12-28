@@ -35,17 +35,19 @@ body.watching{overflow:hidden}
 .pm-vtitle{font-size:16px;font-weight:800;line-height:1.35;color:#f8fafc;padding:12px 0;border-bottom:1px solid #1e2230}
 .pm-next-head{padding:12px 0 10px;font-weight:800;font-size:15px;color:#f1f5f9}
 
-/* Compact Multi-Site Video Grid */
-.yt-feed{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-@media (min-width:640px){.yt-feed{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}
-@media (min-width:900px){.yt-feed{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
-.yt-card{background:#11131a;border:1px solid rgba(255,255,255,.06);border-radius:10px;overflow:hidden;cursor:pointer;transition:border-color .15s}
+/* YouTube-style Vertical Feed (no grid, inline autoplay on scroll) */
+.yt-feed{display:flex;flex-direction:column;gap:16px;max-width:680px;margin:0 auto}
+.yt-card{background:#11131a;border:1px solid rgba(255,255,255,.06);border-radius:16px;overflow:hidden;cursor:pointer;transition:border-color .15s}
 .yt-card:hover{border-color:#7c4dff}
-.yt-thumb{position:relative;width:100%;aspect-ratio:16/10;background:#1a1d28;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#a78bfa;font-size:24px}
+.yt-card.is-playing{border-color:rgba(168,85,247,.55)}
+.yt-thumb{position:relative;width:100%;aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#a78bfa;font-size:28px}
 .yt-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.yt-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.18);color:#fff;font-size:22px}
-.yt-info{padding:7px 8px}
-.yt-title{font-weight:600;font-size:12px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.yt-thumb video,.yt-thumb iframe{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#000}
+.yt-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);color:#fff;font-size:32px;pointer-events:none}
+.yt-card.is-playing .yt-play{display:none}
+.yt-sound{position:absolute;right:10px;bottom:10px;z-index:5;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px)}
+.yt-info{padding:10px 12px 12px}
+.yt-title{font-weight:700;font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#f8fafc}
 .yt-meta{margin-top:6px;display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:12px}
 .pill{background:#1f2536;color:#cbd5e1;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
 
@@ -622,8 +624,135 @@ $("pmClose").onclick = () => {
   else closePlayerOnly();
 };
 
-// Render Home (website/source names hidden)
+// Inline feed player state (YouTube-style scroll autoplay, no separate page)
+let activeFeedCard = null;
+let inlinePlayToken = 0;
+let feedObserver = null;
+
+function restoreCardThumb(card) {
+  if (!card) return;
+  const thumb = card.querySelector(".yt-thumb");
+  if (thumb) {
+    if (thumb.hls) { thumb.hls.destroy(); thumb.hls = null; }
+    const poster = card.dataset.poster || "";
+    thumb.innerHTML = `${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" onerror="this.remove()">` : `<span>🎬</span>`}<div class="yt-play">▶</div>`;
+  }
+  card.classList.remove("is-playing");
+  if (activeFeedCard === card) activeFeedCard = null;
+}
+
+function stopActiveFeedVideo() {
+  inlinePlayToken++;
+  if (activeFeedCard) restoreCardThumb(activeFeedCard);
+}
+
+async function playCardInline(card, { muted = true } = {}) {
+  if (!card || !card.isConnected) return;
+  if (activeFeedCard === card && card.classList.contains("is-playing")) {
+    const v = card.querySelector("video");
+    if (v && !muted) {
+      v.muted = false;
+      v.controls = true;
+      const btn = card.querySelector(".yt-sound");
+      if (btn) btn.remove();
+      v.play().catch(() => {});
+    }
+    return;
+  }
+  stopActiveFeedVideo();
+  activeFeedCard = card;
+  card.classList.add("is-playing");
+  const token = ++inlinePlayToken;
+  const url = card.dataset.url;
+  const title = card.dataset.title || "Video";
+  const poster = card.dataset.poster || "";
+  const thumb = card.querySelector(".yt-thumb");
+  if (!thumb) return;
+  if (!muted) addHistory({ url, title, poster });
+  thumb.innerHTML = `<div style="color:#cbd5e1;font-size:13px">Loading...</div>`;
+  try {
+    const r = await api("/api/play?url=" + encodeURIComponent(url));
+    const d = await r.json();
+    if (token !== inlinePlayToken || activeFeedCard !== card) return;
+    const srcs = Array.isArray(d.sources) ? d.sources : [];
+    const best = srcs.find(s => !s.isPreview);
+    if (best) {
+      const isHls = /\.m3u8(\?|$)/i.test(best.url);
+      thumb.innerHTML = `<video ${muted ? "muted" : ""} autoplay loop playsinline ${!muted ? "controls" : ""} style="width:100%;height:100%;object-fit:contain;background:#000"></video>${muted ? `<button type="button" class="yt-sound" aria-label="Unmute">🔇 Sound</button>` : ""}`;
+      const video = thumb.querySelector("video");
+      const soundBtn = thumb.querySelector(".yt-sound");
+      if (soundBtn) {
+        soundBtn.onclick = e => {
+          e.stopPropagation();
+          video.muted = false;
+          video.controls = true;
+          soundBtn.remove();
+          video.play().catch(() => {});
+          addHistory({ url, title, poster });
+        };
+      }
+      if (isHls && window.Hls && window.Hls.isSupported()) {
+        const hls = new window.Hls({ enableWorker: true });
+        thumb.hls = hls;
+        hls.on(window.Hls.Events.ERROR, (_, data) => {
+          if (data && data.fatal && activeFeedCard === card) {
+            if (thumb.hls) { thumb.hls.destroy(); thumb.hls = null; }
+            mountEmbed(thumb, d.embedUrl);
+          }
+        });
+        hls.loadSource(best.url);
+        hls.attachMedia(video);
+      } else {
+        video.src = best.url;
+      }
+      video.play().catch(() => {});
+    } else if (d.embedUrl) {
+      mountEmbed(thumb, d.embedUrl);
+    } else {
+      showMessage(thumb, "This video is unavailable.");
+    }
+  } catch {
+    if (token === inlinePlayToken && activeFeedCard === card) {
+      showMessage(thumb, "Could not load this video.");
+    }
+  }
+}
+
+function setupFeedAutoplay() {
+  if (feedObserver) { feedObserver.disconnect(); feedObserver = null; }
+  if (!("IntersectionObserver" in window)) return;
+  let settleTimer = 0;
+  const visible = new Map();
+  feedObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
+        visible.set(entry.target, entry.intersectionRatio);
+      } else {
+        visible.delete(entry.target);
+        if (entry.target === activeFeedCard && !entry.isIntersecting) {
+          restoreCardThumb(entry.target);
+        }
+      }
+    });
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => {
+      if (!$("view-home").classList.contains("active") || $("playerModal").classList.contains("active")) return;
+      let bestCard = null;
+      let bestRatio = 0;
+      visible.forEach((ratio, card) => {
+        if (ratio > bestRatio) { bestRatio = ratio; bestCard = card; }
+      });
+      if (bestCard && bestCard !== activeFeedCard) {
+        playCardInline(bestCard, { muted: true });
+      }
+    }, 280);
+  }, { threshold: [0, 0.55, 0.75, 0.9] });
+  $("homeFeed").querySelectorAll(".yt-card").forEach(card => feedObserver.observe(card));
+}
+
+// Render Home (YouTube-style vertical feed with inline autoplay on scroll)
 function renderFeeds(items) {
+  stopActiveFeedVideo();
   allVideos = items;
   if (!items.length) {
     $("homeFeed").innerHTML = `<div class="empty">No videos found right now.</div>`;
@@ -631,8 +760,9 @@ function renderFeeds(items) {
   }
   $("homeFeed").innerHTML = items.map(videoCard).join("");
   $("homeFeed").querySelectorAll(".yt-card").forEach(el => {
-    el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
+    el.onclick = () => playCardInline(el, { muted: false });
   });
+  setupFeedAutoplay();
   // Opened straight into a video (bot link): fill the grid once videos arrive.
   if ($("playerModal").classList.contains("active") && !$("pmNextList").children.length) renderUpNext(playingUrl);
 }
@@ -670,6 +800,22 @@ function refreshIfStale(maxAgeMs) {
 }
 document.addEventListener("visibilitychange", () => refreshIfStale(60 * 1000));
 setInterval(() => refreshIfStale(3 * 60 * 1000), 30 * 1000);
+
+// Lock screen orientation to landscape when any video enters fullscreen
+function handleFullscreenChange() {
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fsEl) {
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock("landscape").catch(() => {});
+    }
+  } else {
+    if (screen.orientation && screen.orientation.unlock) {
+      try { screen.orientation.unlock(); } catch {}
+    }
+  }
+}
+document.addEventListener("fullscreenchange", handleFullscreenChange);
+document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
 
 $("searchForm").onsubmit = e => {
   e.preventDefault();
