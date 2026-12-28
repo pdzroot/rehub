@@ -160,6 +160,13 @@ app.get("/api/videos", async (req, res) => {
   try {
     const enabled = readData().sources.filter((s) => s.enabled);
     const results = (await browseSources(enabled, page)).map(hideSource);
+    // A different order on every refresh, so the top of Home keeps changing.
+    if (page === 0) {
+      for (let i = results.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [results[i], results[j]] = [results[j], results[i]];
+      }
+    }
     res.json({ page, count: results.length, results });
   } catch (e) {
     res.status(502).json({ error: "Failed to load videos", detail: e.message });

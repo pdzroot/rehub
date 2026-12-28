@@ -32,7 +32,7 @@ The bot's menu button says **Open** and opens the app. To change its text or lin
 
 ### 3. API Endpoints
 - `GET /api/health` — Server & bot health status
-- `GET /api/videos?page=<n>` — Latest videos from all enabled sources (page starts at 0)
+- `GET /api/videos?page=<n>` — Latest videos from all enabled sources (page starts at 0, which is shuffled)
 - `GET /api/search?q=<keyword>&page=<n>` — Search all sources, newest first
 - `GET /api/play?url=<code>` (video addresses are sent as `enc:` codes) — Extract direct `.m3u8` / `.mp4` or embed URL
 - `GET /api/sources` — Number of configured sources
