@@ -79,6 +79,8 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
 .tb-btn.active{color:#fff}
 .tb-btn.active svg{color:#c084fc;filter:drop-shadow(0 0 8px rgba(192,132,252,.65))}
 .empty{color:#94a3b8;text-align:center;padding:30px 14px}
+.topbar .searchbar{display:none}
+body.searching .topbar .searchbar{display:flex}
 
 /* Glass theme */
 :root{--glass:rgba(255,255,255,.07);--edge:rgba(255,255,255,.14);--shine:inset 0 1px 0 rgba(255,255,255,.16),0 8px 24px rgba(0,0,0,.28)}
@@ -100,6 +102,11 @@ button:active,.action:active,.yt-card:active{transform:scale(.97)}
 .taskbar{left:14px;right:14px;bottom:max(10px,env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:8px 6px;border-radius:999px;background:rgba(30,32,48,.55);backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);border:1px solid var(--edge);box-shadow:var(--shine)}
 body{padding-bottom:96px}
 .pm-frame{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Scrolled past the player, the same video keeps playing small in the corner. */
+.pm-top{display:contents}
+.pm-head{position:sticky;top:0;z-index:20;max-width:960px;margin:0 auto;background:rgba(14,15,24,.9)}
+.pm-slot{max-width:960px;margin:0 auto;aspect-ratio:16/9;max-height:70vh;width:100%}
+.pm-frame.mini{position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));width:min(55vw,320px);z-index:30;border-radius:12px;border:1px solid var(--edge);box-shadow:0 10px 30px rgba(0,0,0,.6)}
 .quality{display:flex;gap:8px;overflow-x:auto;padding:0 0 10px;scrollbar-width:none}
 .quality:empty{display:none}
 .quality button{flex:0 0 auto;min-height:34px;padding:6px 14px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:#cbd5e1;font:700 12px system-ui,sans-serif;cursor:pointer}
@@ -164,7 +171,7 @@ body{padding-bottom:96px}
     <div class="pm-head">
       <button class="pm-back" id="pmClose" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     </div>
-    <div class="pm-frame" id="pmFrame"></div>
+    <div class="pm-slot" id="pmSlot"><div class="pm-frame" id="pmFrame"></div></div>
   </div>
   <div class="pm-body">
     <div class="pm-vtitle" id="pmTitle"></div>
@@ -194,6 +201,10 @@ body{padding-bottom:96px}
   <button class="tb-btn active" data-tab="home">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
     <span>Home</span>
+  </button>
+  <button class="tb-btn" data-tab="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <span>Search</span>
   </button>
   <button class="tb-btn" data-tab="profile">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
@@ -302,7 +313,9 @@ function switchTab(t, push = true) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   const btn = document.querySelector(`.tb-btn[data-tab="${t}"]`);
   if (btn) btn.classList.add("active");
-  const view = $("view-" + t);
+  // Search shows its results in the Home feed, with the search box on top.
+  document.body.classList.toggle("searching", t === "search");
+  const view = $("view-" + (t === "search" ? "home" : t));
   if (view) view.classList.add("active");
   if (t === "profile") { renderHistory(); renderSaved(); }
   if (push && location.hash !== "#" + t) {
@@ -312,9 +325,12 @@ function switchTab(t, push = true) {
 }
 document.querySelectorAll(".tb-btn").forEach(btn => {
   btn.onclick = () => {
-    const again = btn.dataset.tab === "home" && btn.classList.contains("active");
-    switchTab(btn.dataset.tab);
-    if (again) {
+    const tab = btn.dataset.tab;
+    // Home always shows the latest videos, not the last search.
+    const reload = tab === "home" && (btn.classList.contains("active") || currentQuery);
+    switchTab(tab);
+    if (tab === "search") $("searchQ").focus();
+    if (reload) {
       $("searchQ").value = "";
       window.scrollTo(0, 0);
       loadVideos();
@@ -357,7 +373,7 @@ window.addEventListener("popstate", () => {
     return;
   }
   const h = (location.hash || "#home").replace("#", "");
-  if (["home", "profile"].includes(h)) switchTab(h, false);
+  if (["home", "search", "profile"].includes(h)) switchTab(h, false);
   else switchTab("home", false);
 });
 
@@ -518,6 +534,14 @@ function setupQuality(container, sources, playing) {
   } else if (!playing.isM3U8) {
     fileOptions();
   }
+}
+
+// Mini player: the frame only changes size, so playback never restarts.
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([entry]) => {
+    const open = $("playerModal").classList.contains("active");
+    $("pmFrame").classList.toggle("mini", open && entry.intersectionRatio < 0.4);
+  }, { root: $("playerModal"), threshold: [0, 0.4, 1] }).observe($("pmSlot"));
 }
 
 // Play in our own player; the source website itself is never loaded in the app.
@@ -775,7 +799,8 @@ document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
 $("searchForm").onsubmit = e => {
   e.preventDefault();
   const q = $("searchQ").value.trim();
-  switchTab("home");
+  switchTab("search");
+  $("searchQ").blur();
   loadVideos(q);
 };
 
@@ -788,6 +813,7 @@ renderSaved();
   const playUrl = p.get("play");
   if (q) {
     $("searchQ").value = q;
+    switchTab("search", false);
     loadVideos(q);
   } else {
     loadVideos();
