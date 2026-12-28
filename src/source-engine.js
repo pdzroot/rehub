@@ -150,12 +150,10 @@ async function listSiteVideos(site, source, pages) {
   const items = results
     .flatMap((r) => (r.status === "fulfilled" ? r.value : []))
     .map((v) => ({ ...v, source: source.domain, sourceId: source.id }));
-  return [...new Map(items.map((x) => [x.url, x])).values()].slice(0, 80);
+  return [...new Map(items.map((x) => [x.url, x])).values()].slice(0, 150);
 }
 
 async function searchSingleSource(source, query) {
-  const site = siteFor(source.baseUrl);
-  if (site) return listSiteVideos(site, source, site.search(source.baseUrl, query));
   const candidates = [
     `${source.baseUrl}/?s=${encodeURIComponent(query)}`,
     `${source.baseUrl}/search?q=${encodeURIComponent(query)}`,
@@ -175,51 +173,6 @@ async function searchSingleSource(source, query) {
     return [{ title: `Fetch error: ${lastErr.message}`, url: source.baseUrl, source: source.domain, sourceId: source.id, error: true }];
   }
   return [];
-}
-
-function scoreResult(item, query, country) {
-  if (item.error) return -100;
-  let score = 0;
-  const title = String(item.title || "").toLowerCase();
-  const url = String(item.url || "").toLowerCase();
-  const domain = String(item.source || "").toLowerCase();
-  const q = String(query || "").toLowerCase().trim();
-  const words = q.split(/\s+/).filter(Boolean);
-
-  if (q && title === q) score += 60;
-  else if (q && title.startsWith(q)) score += 45;
-  else if (q && title.includes(q)) score += 35;
-
-  for (const w of words) {
-    if (title.includes(w)) score += 10;
-    if (url.includes(w)) score += 5;
-  }
-
-  if (item.poster) score += 12;
-  if (/episode|ep[-_\s]?\d|watch|movie|video|hd|1080|720|hindi|dub/i.test(title + " " + url)) score += 15;
-  if (/\.m3u8|\.mp4/i.test(url)) score += 25;
-
-  const c = String(country || "all").toLowerCase();
-  if (c !== "all") {
-    const hints = {
-      in: [".in", "hindi", "india", "desi", "bolly", "tamil", "telugu"],
-      jp: [".jp", "anime", "sub", "raw", "tokyo", "jp"],
-      us: [".com", ".us", "english", "usa"],
-      uk: [".uk", ".co.uk", "british"],
-    };
-    const keys = hints[c] || [c];
-    if (keys.some((k) => domain.includes(k) || title.includes(k) || url.includes(k))) score += 20;
-  }
-
-  return score;
-}
-
-async function searchSources(sources, query, country = "all") {
-  const all = await Promise.all(sources.map((s) => searchSingleSource(s, query)));
-  const unique = [...new Map(all.flat().map((x) => [x.url, x])).values()];
-  return unique
-    .map((item) => ({ ...item, score: scoreResult(item, query, country) }))
-    .sort((a, b) => b.score - a.score);
 }
 
 async function extractPlayable(url) {
@@ -248,8 +201,6 @@ async function extractPlayable(url) {
 }
 
 async function browseSingleSource(source) {
-  const site = siteFor(source.baseUrl);
-  if (site) return listSiteVideos(site, source, site.list(source.baseUrl));
   const candidates = [
     source.baseUrl,
     `${source.baseUrl}/?orderby=date`,
@@ -276,13 +227,29 @@ async function browseSingleSource(source) {
   return [...new Map(collected.map((x) => [x.url, x])).values()].slice(0, 80);
 }
 
-async function browseSources(sources, country = "all") {
-  const all = await Promise.all(sources.map((s) => browseSingleSource(s)));
-  const unique = [...new Map(all.flat().map((x) => [x.url, x])).values()];
-  return unique
-    .map((item) => ({ ...item, score: scoreResult(item, "", country) }))
-    .sort((a, b) => b.score - a.score);
+// Anything suggesting a minor is never searched for or listed.
+const BLOCKED = /\b(school[ -]?girls?|school uniform|teen(s|age|ager|agers)?|child(ren)?|kids?|minors?|under[ -]?age[d]?|pre[ -]?teens?|loli(ta)?|jailbait|([1-9]|1[0-7])[ -]?(yo|yrs?|years?[ -]old))\b|स्कूल/i;
+const isBlocked = (text) => BLOCKED.test(String(text).replace(/[-_+%]+/g, " "));
+
+// One page from every source, taking turns so each site's newest come first.
+// Sites without their own rule only have a first page.
+async function searchSources(sources, query, page = 0) {
+  if (isBlocked(query)) return [];
+  const lists = await Promise.all(sources.map((s) => {
+    const site = siteFor(s.baseUrl);
+    if (site) return listSiteVideos(site, s, site.feed(s.baseUrl, query, page));
+    if (page) return [];
+    return query ? searchSingleSource(s, query) : browseSingleSource(s);
+  }));
+  const mixed = [];
+  for (let i = 0; lists.some((l) => i < l.length); i++) {
+    for (const l of lists) if (i < l.length) mixed.push(l[i]);
+  }
+  const allowed = mixed.filter((x) => !isBlocked(x.title) && !isBlocked(x.url));
+  return [...new Map(allowed.map((x) => [x.url, x])).values()];
 }
+
+const browseSources = (sources, page = 0) => searchSources(sources, "", page);
 
 // MP4 files of a video, best quality first. Only known sites, so the server
 // can't be used as an open proxy.

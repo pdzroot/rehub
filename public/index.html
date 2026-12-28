@@ -35,17 +35,15 @@ body.watching{overflow:hidden}
 .pm-vtitle{font-size:16px;font-weight:800;line-height:1.35;color:#f8fafc;padding:12px 0;border-bottom:1px solid #1e2230}
 .pm-next-head{padding:12px 0 10px;font-weight:800;font-size:15px;color:#f1f5f9}
 
-/* YouTube-style Vertical Feed (no grid, inline autoplay on scroll) */
+/* YouTube-style Vertical Feed */
 .yt-feed{display:flex;flex-direction:column;gap:16px;max-width:680px;margin:0 auto}
 .yt-card{background:#11131a;border:1px solid rgba(255,255,255,.06);border-radius:16px;overflow:hidden;cursor:pointer;transition:border-color .15s}
 .yt-card:hover{border-color:#7c4dff}
-.yt-card.is-playing{border-color:rgba(168,85,247,.55)}
 .yt-thumb{position:relative;width:100%;aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#a78bfa;font-size:28px}
 .yt-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.yt-thumb video,.yt-thumb iframe{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#000}
-.yt-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);color:#fff;font-size:32px;pointer-events:none}
+.yt-thumb video{width:100%;height:100%;object-fit:contain;background:#000}
 .yt-card.is-playing .yt-play{display:none}
-.yt-sound{position:absolute;right:10px;bottom:10px;z-index:5;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;backdrop-filter:blur(8px)}
+.yt-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.22);color:#fff;font-size:32px;pointer-events:none}
 .yt-info{padding:10px 12px 12px}
 .yt-title{font-weight:700;font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#f8fafc}
 .yt-meta{margin-top:6px;display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:12px}
@@ -81,6 +79,12 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
 .tb-btn.active{color:#fff}
 .tb-btn.active svg{color:#c084fc;filter:drop-shadow(0 0 8px rgba(192,132,252,.65))}
 .empty{color:#94a3b8;text-align:center;padding:30px 14px}
+.topbar .searchbar{display:none}
+.cats{display:flex;gap:8px;overflow-x:auto;max-width:680px;margin:0 auto;padding-bottom:12px;scrollbar-width:none}
+body.searching .cats{display:none}
+.cats button{flex:0 0 auto;min-height:34px;padding:6px 14px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:#cbd5e1;font:700 12px system-ui,sans-serif;cursor:pointer}
+.cats button[aria-pressed="true"]{background:#7c4dff;color:#fff}
+body.searching .topbar .searchbar{display:flex}
 
 /* Glass theme */
 :root{--glass:rgba(255,255,255,.07);--edge:rgba(255,255,255,.14);--shine:inset 0 1px 0 rgba(255,255,255,.16),0 8px 24px rgba(0,0,0,.28)}
@@ -102,6 +106,11 @@ button:active,.action:active,.yt-card:active{transform:scale(.97)}
 .taskbar{left:14px;right:14px;bottom:max(10px,env(safe-area-inset-bottom));max-width:420px;margin:0 auto;padding:8px 6px;border-radius:999px;background:rgba(30,32,48,.55);backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);border:1px solid var(--edge);box-shadow:var(--shine)}
 body{padding-bottom:96px}
 .pm-frame{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Scrolled past the player, the same video keeps playing small in the corner. */
+.pm-top{display:contents}
+.pm-head{position:sticky;top:0;z-index:20;max-width:960px;margin:0 auto;background:rgba(14,15,24,.9)}
+.pm-slot{max-width:960px;margin:0 auto;aspect-ratio:16/9;max-height:70vh;width:100%}
+.pm-frame.mini{position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));width:min(55vw,320px);z-index:30;border-radius:12px;border:1px solid var(--edge);box-shadow:0 10px 30px rgba(0,0,0,.6)}
 .quality{display:flex;gap:8px;overflow-x:auto;padding:0 0 10px;scrollbar-width:none}
 .quality:empty{display:none}
 .quality button{flex:0 0 auto;min-height:34px;padding:6px 14px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:#cbd5e1;font:700 12px system-ui,sans-serif;cursor:pointer}
@@ -126,7 +135,9 @@ body{padding-bottom:96px}
 
 <!-- HOME VIEW (YouTube Style) -->
 <section id="view-home" class="view active">
+  <div class="cats" id="cats"></div>
   <div id="homeFeed" class="yt-feed"><div class="empty">Loading videos...</div></div>
+  <div id="feedMore" class="empty"></div>
 </section>
 
 <!-- PROFILE VIEW -->
@@ -166,7 +177,7 @@ body{padding-bottom:96px}
     <div class="pm-head">
       <button class="pm-back" id="pmClose" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     </div>
-    <div class="pm-frame" id="pmFrame"></div>
+    <div class="pm-slot" id="pmSlot"><div class="pm-frame" id="pmFrame"></div></div>
   </div>
   <div class="pm-body">
     <div class="pm-vtitle" id="pmTitle"></div>
@@ -196,6 +207,10 @@ body{padding-bottom:96px}
   <button class="tb-btn active" data-tab="home">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
     <span>Home</span>
+  </button>
+  <button class="tb-btn" data-tab="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <span>Search</span>
   </button>
   <button class="tb-btn" data-tab="profile">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
@@ -304,7 +319,9 @@ function switchTab(t, push = true) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   const btn = document.querySelector(`.tb-btn[data-tab="${t}"]`);
   if (btn) btn.classList.add("active");
-  const view = $("view-" + t);
+  // Search shows its results in the Home feed, with the search box on top.
+  document.body.classList.toggle("searching", t === "search");
+  const view = $("view-" + (t === "search" ? "home" : t));
   if (view) view.classList.add("active");
   if (t === "profile") { renderHistory(); renderSaved(); }
   if (push && location.hash !== "#" + t) {
@@ -314,9 +331,12 @@ function switchTab(t, push = true) {
 }
 document.querySelectorAll(".tb-btn").forEach(btn => {
   btn.onclick = () => {
-    const again = btn.dataset.tab === "home" && btn.classList.contains("active");
-    switchTab(btn.dataset.tab);
-    if (again) {
+    const tab = btn.dataset.tab;
+    // Home always shows the latest videos, not the last search.
+    const reload = tab === "home" && (btn.classList.contains("active") || currentQuery);
+    switchTab(tab);
+    if (tab === "search") $("searchQ").focus();
+    if (reload) {
       $("searchQ").value = "";
       window.scrollTo(0, 0);
       loadVideos();
@@ -340,6 +360,7 @@ function closePlayerOnly() {
   document.body.classList.remove("watching");
   $("pmNextList").innerHTML = "";
   clearStage($("pmFrame"));
+  setupFeedAutoplay();
   updateTgBackButton();
 }
 
@@ -358,7 +379,7 @@ window.addEventListener("popstate", () => {
     return;
   }
   const h = (location.hash || "#home").replace("#", "");
-  if (["home", "profile"].includes(h)) switchTab(h, false);
+  if (["home", "search", "profile"].includes(h)) switchTab(h, false);
   else switchTab("home", false);
 });
 
@@ -521,6 +542,14 @@ function setupQuality(container, sources, playing) {
   }
 }
 
+// Mini player: the frame only changes size, so playback never restarts.
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([entry]) => {
+    const open = $("playerModal").classList.contains("active");
+    $("pmFrame").classList.toggle("mini", open && entry.intersectionRatio < 0.4);
+  }, { root: $("playerModal"), threshold: [0, 0.4, 1] }).observe($("pmSlot"));
+}
+
 // Play in our own player; the source website itself is never loaded in the app.
 async function playInto(container, url, opts = {}) {
   const token = ++playToken;
@@ -543,6 +572,7 @@ async function playInto(container, url, opts = {}) {
 }
 
 window.openPlayer = (url, title, poster = "", pushHist = true) => {
+  stopActiveFeedVideo();
   addHistory({ url, title, poster });
   if (pushHist) history.pushState({ player: true }, "", "#watch");
   $("playerModal").classList.add("active");
@@ -624,19 +654,16 @@ $("pmClose").onclick = () => {
   else closePlayerOnly();
 };
 
-// Inline feed player state (YouTube-style scroll autoplay, no separate page)
+// Autoplay on scroll: the card in view plays muted; tapping it opens the watch page.
 let activeFeedCard = null;
 let inlinePlayToken = 0;
 let feedObserver = null;
 
 function restoreCardThumb(card) {
-  if (!card) return;
   const thumb = card.querySelector(".yt-thumb");
-  if (thumb) {
-    if (thumb.hls) { thumb.hls.destroy(); thumb.hls = null; }
-    const poster = card.dataset.poster || "";
-    thumb.innerHTML = `${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" onerror="this.remove()">` : `<span>🎬</span>`}<div class="yt-play">▶</div>`;
-  }
+  if (thumb.hls) { thumb.hls.destroy(); thumb.hls = null; }
+  const poster = card.dataset.poster || "";
+  thumb.innerHTML = `${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" onerror="this.remove()">` : `<span>🎬</span>`}<div class="yt-play">▶</div>`;
   card.classList.remove("is-playing");
   if (activeFeedCard === card) activeFeedCard = null;
 }
@@ -646,76 +673,38 @@ function stopActiveFeedVideo() {
   if (activeFeedCard) restoreCardThumb(activeFeedCard);
 }
 
-async function playCardInline(card, { muted = true } = {}) {
-  if (!card || !card.isConnected) return;
-  if (activeFeedCard === card && card.classList.contains("is-playing")) {
-    const v = card.querySelector("video");
-    if (v && !muted) {
-      v.muted = false;
-      v.controls = true;
-      const btn = card.querySelector(".yt-sound");
-      if (btn) btn.remove();
-      v.play().catch(() => {});
-    }
-    return;
-  }
+// The poster stays until the video is really playing. Embeds are never used
+// here: only the watch page falls back to them.
+async function playCardInline(card) {
   stopActiveFeedVideo();
   activeFeedCard = card;
-  card.classList.add("is-playing");
-  const token = ++inlinePlayToken;
-  const url = card.dataset.url;
-  const title = card.dataset.title || "Video";
-  const poster = card.dataset.poster || "";
-  const thumb = card.querySelector(".yt-thumb");
-  if (!thumb) return;
-  if (!muted) addHistory({ url, title, poster });
-  thumb.innerHTML = `<div style="color:#cbd5e1;font-size:13px">Loading...</div>`;
+  const token = inlinePlayToken;
+  const current = () => token === inlinePlayToken && card.isConnected;
   try {
-    const r = await api("/api/play?url=" + encodeURIComponent(url));
+    const r = await api("/api/play?url=" + encodeURIComponent(card.dataset.url));
     const d = await r.json();
-    if (token !== inlinePlayToken || activeFeedCard !== card) return;
-    const srcs = Array.isArray(d.sources) ? d.sources : [];
-    const best = srcs.find(s => !s.isPreview);
-    if (best) {
-      const isHls = /\.m3u8(\?|$)/i.test(best.url);
-      thumb.innerHTML = `<video ${muted ? "muted" : ""} autoplay loop playsinline ${!muted ? "controls" : ""} style="width:100%;height:100%;object-fit:contain;background:#000"></video>${muted ? `<button type="button" class="yt-sound" aria-label="Unmute">🔇 Sound</button>` : ""}`;
-      const video = thumb.querySelector("video");
-      const soundBtn = thumb.querySelector(".yt-sound");
-      if (soundBtn) {
-        soundBtn.onclick = e => {
-          e.stopPropagation();
-          video.muted = false;
-          video.controls = true;
-          soundBtn.remove();
-          video.play().catch(() => {});
-          addHistory({ url, title, poster });
-        };
-      }
-      if (isHls && window.Hls && window.Hls.isSupported()) {
-        const hls = new window.Hls({ enableWorker: true });
-        thumb.hls = hls;
-        hls.on(window.Hls.Events.ERROR, (_, data) => {
-          if (data && data.fatal && activeFeedCard === card) {
-            if (thumb.hls) { thumb.hls.destroy(); thumb.hls = null; }
-            mountEmbed(thumb, d.embedUrl);
-          }
-        });
-        hls.loadSource(best.url);
-        hls.attachMedia(video);
-      } else {
-        video.src = best.url;
-      }
-      video.play().catch(() => {});
-    } else if (d.embedUrl) {
-      mountEmbed(thumb, d.embedUrl);
+    const best = (d.sources || []).find(s => !s.isPreview);
+    if (!current() || !best) return;
+    const thumb = card.querySelector(".yt-thumb");
+    const video = document.createElement("video");
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.style.cssText = "position:absolute;inset:0;opacity:0";
+    video.onplaying = () => { video.style.opacity = 1; card.classList.add("is-playing"); };
+    video.onerror = () => { if (current()) restoreCardThumb(card); };
+    thumb.appendChild(video);
+    if (/\.m3u8(\?|$)/i.test(best.url) && window.Hls && window.Hls.isSupported()) {
+      const hls = new window.Hls({ enableWorker: true });
+      thumb.hls = hls;
+      hls.on(window.Hls.Events.ERROR, (_, data) => { if (data && data.fatal && current()) restoreCardThumb(card); });
+      hls.loadSource(best.url);
+      hls.attachMedia(video);
     } else {
-      showMessage(thumb, "This video is unavailable.");
+      video.src = best.url;
     }
-  } catch {
-    if (token === inlinePlayToken && activeFeedCard === card) {
-      showMessage(thumb, "Could not load this video.");
-    }
-  }
+    video.play().catch(() => {});
+  } catch {}
 }
 
 function setupFeedAutoplay() {
@@ -729,9 +718,7 @@ function setupFeedAutoplay() {
         visible.set(entry.target, entry.intersectionRatio);
       } else {
         visible.delete(entry.target);
-        if (entry.target === activeFeedCard && !entry.isIntersecting) {
-          restoreCardThumb(entry.target);
-        }
+        if (entry.target === activeFeedCard && !entry.isIntersecting) stopActiveFeedVideo();
       }
     });
     clearTimeout(settleTimer);
@@ -742,15 +729,68 @@ function setupFeedAutoplay() {
       visible.forEach((ratio, card) => {
         if (ratio > bestRatio) { bestRatio = ratio; bestCard = card; }
       });
-      if (bestCard && bestCard !== activeFeedCard) {
-        playCardInline(bestCard, { muted: true });
-      }
+      if (bestCard && bestCard !== activeFeedCard) playCardInline(bestCard);
     }, 280);
   }, { threshold: [0, 0.55, 0.75, 0.9] });
   $("homeFeed").querySelectorAll(".yt-card").forEach(card => feedObserver.observe(card));
 }
 
-// Render Home (YouTube-style vertical feed with inline autoplay on scroll)
+function bindCard(el) {
+  el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
+}
+
+const feedUrl = (query, page = 0) =>
+  query ? `/api/search?q=${encodeURIComponent(query)}&page=${page}` : `/api/videos?page=${page}`;
+
+// Endless feed: the next page is added as the end comes near.
+let feedPage = 0, loadingMore = false, feedDone = true;
+const nearEnd = () => $("view-home").classList.contains("active") && $("feedMore").getBoundingClientRect().top < window.innerHeight + 1200;
+
+async function loadMore() {
+  if (loadingMore || feedDone || !nearEnd() || $("playerModal").classList.contains("active")) return;
+  loadingMore = true;
+  const token = loadToken;
+  let added = 0;
+  $("feedMore").textContent = "Loading...";
+  try {
+    const r = await api(feedUrl(currentQuery, feedPage + 1), { cache: "no-store" });
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    if (token !== loadToken) return;
+    const seen = new Set(allVideos.map(v => v.url));
+    const fresh = (d.results || []).filter(v => !v.error && !seen.has(v.url));
+    feedPage++;
+    added = fresh.length;
+    feedDone = !added;
+    allVideos = allVideos.concat(fresh);
+    const box = document.createElement("div");
+    box.innerHTML = fresh.map(videoCard).join("");
+    [...box.children].forEach(el => {
+      bindCard(el);
+      $("homeFeed").appendChild(el);
+      if (feedObserver) feedObserver.observe(el);
+    });
+    $("feedMore").textContent = feedDone ? "No more videos." : "";
+  } catch {
+    $("feedMore").textContent = "Scroll to try again.";
+  } finally {
+    loadingMore = false;
+    if (added) loadMore();
+  }
+}
+window.addEventListener("scroll", loadMore, { passive: true });
+
+// A category is a ready-made search; Latest has none.
+const CATEGORIES = ["Latest", "Amateur", "Indian", "Asian", "Latina", "MILF", "Blonde", "Brunette", "Lingerie"];
+function markCategory(query) {
+  $("cats").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.q || "") === query));
+}
+$("cats").innerHTML = CATEGORIES.map((c, i) => `<button type="button" data-q="${i ? c.toLowerCase() : ""}">${c}</button>`).join("");
+$("cats").querySelectorAll("button").forEach(b => {
+  b.onclick = () => { window.scrollTo(0, 0); loadVideos(b.dataset.q); };
+});
+
+// Render Home: a vertical feed. Tapping a card opens the watch page.
 function renderFeeds(items) {
   stopActiveFeedVideo();
   allVideos = items;
@@ -759,9 +799,7 @@ function renderFeeds(items) {
     return;
   }
   $("homeFeed").innerHTML = items.map(videoCard).join("");
-  $("homeFeed").querySelectorAll(".yt-card").forEach(el => {
-    el.onclick = () => playCardInline(el, { muted: false });
-  });
+  $("homeFeed").querySelectorAll(".yt-card").forEach(bindCard);
   setupFeedAutoplay();
   // Opened straight into a video (bot link): fill the grid once videos arrive.
   if ($("playerModal").classList.contains("active") && !$("pmNextList").children.length) renderUpNext(playingUrl);
@@ -776,15 +814,20 @@ async function loadVideos(query = "", { quiet = false } = {}) {
   const token = ++loadToken;
   currentQuery = query;
   lastLoaded = Date.now();
+  markCategory(query);
+  feedPage = 0;
+  feedDone = true;
+  $("feedMore").textContent = "";
   if (!quiet) $("homeFeed").innerHTML = `<div class="empty">Loading...</div>`;
   try {
-    const url = query ? `/api/search?q=${encodeURIComponent(query)}` : `/api/videos`;
-    const r = await api(url, { cache: "no-store" });
+    const r = await api(feedUrl(query), { cache: "no-store" });
     const d = await r.json();
     if (token !== loadToken) return;
     const valid = (d.results || []).filter(i => !i.error);
+    feedDone = !valid.length;
     if (quiet && !valid.length) return;
     renderFeeds(valid);
+    loadMore();
   } catch {
     if (!quiet && token === loadToken) $("homeFeed").innerHTML = `<div class="empty">Could not load videos right now.</div>`;
   }
@@ -820,7 +863,8 @@ document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
 $("searchForm").onsubmit = e => {
   e.preventDefault();
   const q = $("searchQ").value.trim();
-  switchTab("home");
+  switchTab("search");
+  $("searchQ").blur();
   loadVideos(q);
 };
 
@@ -833,6 +877,7 @@ renderSaved();
   const playUrl = p.get("play");
   if (q) {
     $("searchQ").value = q;
+    switchTab("search", false);
     loadVideos(q);
   } else {
     loadVideos();

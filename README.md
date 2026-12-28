@@ -32,9 +32,9 @@ The bot's menu button says **Open** and opens the app. To change its text or lin
 
 ### 3. API Endpoints
 - `GET /api/health` — Server & bot health status
-- `GET /api/videos` — Fresh shuffled videos from all enabled sources
-- `GET /api/search?q=<keyword>&country=<all|in|jp|us|uk>` — Ranked combined search
-- `GET /api/play?url=<encodedUrl>` — Extract direct `.m3u8` / `.mp4` or embed URL
+- `GET /api/videos?page=<n>` — Latest videos from all enabled sources (page starts at 0)
+- `GET /api/search?q=<keyword>&page=<n>` — Search all sources, newest first
+- `GET /api/play?url=<code>` (video addresses are sent as `enc:` codes) — Extract direct `.m3u8` / `.mp4` or embed URL
 - `GET /api/sources` — Number of configured sources
 - `GET /api/download?url=<encodedUrl>` — Download a video as MP4
 - `GET /api/bot/status` — Check Telegram bot connection status
