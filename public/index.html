@@ -80,6 +80,10 @@ code{background:#0b0d14;padding:2px 6px;border-radius:6px;color:#d8b4fe;font-siz
 .tb-btn.active svg{color:#c084fc;filter:drop-shadow(0 0 8px rgba(192,132,252,.65))}
 .empty{color:#94a3b8;text-align:center;padding:30px 14px}
 .topbar .searchbar{display:none}
+.cats{display:flex;gap:8px;overflow-x:auto;max-width:680px;margin:0 auto;padding-bottom:12px;scrollbar-width:none}
+body.searching .cats{display:none}
+.cats button{flex:0 0 auto;min-height:34px;padding:6px 14px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:#cbd5e1;font:700 12px system-ui,sans-serif;cursor:pointer}
+.cats button[aria-pressed="true"]{background:#7c4dff;color:#fff}
 body.searching .topbar .searchbar{display:flex}
 
 /* Glass theme */
@@ -131,7 +135,9 @@ body{padding-bottom:96px}
 
 <!-- HOME VIEW (YouTube Style) -->
 <section id="view-home" class="view active">
+  <div class="cats" id="cats"></div>
   <div id="homeFeed" class="yt-feed"><div class="empty">Loading videos...</div></div>
+  <div id="feedMore" class="empty"></div>
 </section>
 
 <!-- PROFILE VIEW -->
@@ -729,6 +735,61 @@ function setupFeedAutoplay() {
   $("homeFeed").querySelectorAll(".yt-card").forEach(card => feedObserver.observe(card));
 }
 
+function bindCard(el) {
+  el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
+}
+
+const feedUrl = (query, page = 0) =>
+  query ? `/api/search?q=${encodeURIComponent(query)}&page=${page}` : `/api/videos?page=${page}`;
+
+// Endless feed: the next page is added as the end comes near.
+let feedPage = 0, loadingMore = false, feedDone = true;
+const nearEnd = () => $("view-home").classList.contains("active") && $("feedMore").getBoundingClientRect().top < window.innerHeight + 1200;
+
+async function loadMore() {
+  if (loadingMore || feedDone || !nearEnd() || $("playerModal").classList.contains("active")) return;
+  loadingMore = true;
+  const token = loadToken;
+  let added = 0;
+  $("feedMore").textContent = "Loading...";
+  try {
+    const r = await api(feedUrl(currentQuery, feedPage + 1), { cache: "no-store" });
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    if (token !== loadToken) return;
+    const seen = new Set(allVideos.map(v => v.url));
+    const fresh = (d.results || []).filter(v => !v.error && !seen.has(v.url));
+    feedPage++;
+    added = fresh.length;
+    feedDone = !added;
+    allVideos = allVideos.concat(fresh);
+    const box = document.createElement("div");
+    box.innerHTML = fresh.map(videoCard).join("");
+    [...box.children].forEach(el => {
+      bindCard(el);
+      $("homeFeed").appendChild(el);
+      if (feedObserver) feedObserver.observe(el);
+    });
+    $("feedMore").textContent = feedDone ? "No more videos." : "";
+  } catch {
+    $("feedMore").textContent = "Scroll to try again.";
+  } finally {
+    loadingMore = false;
+    if (added) loadMore();
+  }
+}
+window.addEventListener("scroll", loadMore, { passive: true });
+
+// A category is a ready-made search; Latest has none.
+const CATEGORIES = ["Latest", "Amateur", "Indian", "Asian", "Latina", "MILF", "Blonde", "Brunette", "Lingerie"];
+function markCategory(query) {
+  $("cats").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.q || "") === query));
+}
+$("cats").innerHTML = CATEGORIES.map((c, i) => `<button type="button" data-q="${i ? c.toLowerCase() : ""}">${c}</button>`).join("");
+$("cats").querySelectorAll("button").forEach(b => {
+  b.onclick = () => { window.scrollTo(0, 0); loadVideos(b.dataset.q); };
+});
+
 // Render Home: a vertical feed. Tapping a card opens the watch page.
 function renderFeeds(items) {
   stopActiveFeedVideo();
@@ -738,9 +799,7 @@ function renderFeeds(items) {
     return;
   }
   $("homeFeed").innerHTML = items.map(videoCard).join("");
-  $("homeFeed").querySelectorAll(".yt-card").forEach(el => {
-    el.onclick = () => openPlayer(el.dataset.url, el.dataset.title, el.dataset.poster);
-  });
+  $("homeFeed").querySelectorAll(".yt-card").forEach(bindCard);
   setupFeedAutoplay();
   // Opened straight into a video (bot link): fill the grid once videos arrive.
   if ($("playerModal").classList.contains("active") && !$("pmNextList").children.length) renderUpNext(playingUrl);
@@ -755,15 +814,20 @@ async function loadVideos(query = "", { quiet = false } = {}) {
   const token = ++loadToken;
   currentQuery = query;
   lastLoaded = Date.now();
+  markCategory(query);
+  feedPage = 0;
+  feedDone = true;
+  $("feedMore").textContent = "";
   if (!quiet) $("homeFeed").innerHTML = `<div class="empty">Loading...</div>`;
   try {
-    const url = query ? `/api/search?q=${encodeURIComponent(query)}` : `/api/videos`;
-    const r = await api(url, { cache: "no-store" });
+    const r = await api(feedUrl(query), { cache: "no-store" });
     const d = await r.json();
     if (token !== loadToken) return;
     const valid = (d.results || []).filter(i => !i.error);
+    feedDone = !valid.length;
     if (quiet && !valid.length) return;
     renderFeeds(valid);
+    loadMore();
   } catch {
     if (!quiet && token === loadToken) $("homeFeed").innerHTML = `<div class="empty">Could not load videos right now.</div>`;
   }

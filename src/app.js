@@ -78,8 +78,9 @@ function validUrl(value) {
   }
 }
 
-// Source names stay on the server.
-const hideSource = ({ source, sourceId, ...item }) => item;
+// Source names and page addresses stay on the server.
+const hideSource = ({ source, sourceId, url, ...item }) => ({ ...item, url: secrets.hide(url) });
+const pageNumber = (value) => Math.min(Math.max(parseInt(value, 10) || 0, 0), 500);
 
 app.get("/", (_, res) => res.sendFile(path.join(ROOT, "public/index.html")));
 app.get("/api/health", (_, res) => res.json({ status: "ok", service: "Video Source Hub", authRequired: false, storage: "github-file", bot: app.locals.botStatus() }));
@@ -119,19 +120,19 @@ app.post("/api/encrypt", (req, res) => {
 
 // Share links carry a code instead of the source address.
 app.post("/api/share", (req, res) => {
-  const url = String(req.body?.url || "");
+  const url = secrets.reveal(req.body?.url || "");
   if (!validUrl(url)) return res.status(400).json({ error: "Invalid video" });
-  res.json({ code: secrets.seal(url) });
+  res.json({ code: secrets.hide(url) });
 });
 
 app.get("/api/open", (req, res) => {
-  const url = secrets.open(String(req.query.v || ""));
-  if (!validUrl(url)) return res.status(404).json({ error: "This link is not valid any more." });
-  res.json({ url });
+  const code = String(req.query.v || "");
+  if (!validUrl(secrets.open(code))) return res.status(404).json({ error: "This link is not valid any more." });
+  res.json({ url: code });
 });
 
 app.get("/api/download", async (req, res) => {
-  const url = String(req.query.url || "");
+  const url = secrets.reveal(req.query.url || "");
   if (!validUrl(url)) return res.status(400).json({ error: "Invalid video" });
   const abort = new AbortController();
   res.on("close", () => abort.abort());
@@ -154,20 +155,12 @@ app.get("/api/download", async (req, res) => {
 });
 
 app.get("/api/videos", async (req, res) => {
-  const country = String(req.query.country || "all").trim().toLowerCase();
+  const page = pageNumber(req.query.page);
   res.setHeader("Cache-Control", "no-store");
   try {
     const enabled = readData().sources.filter((s) => s.enabled);
-    const result = await browseSources(enabled, country);
-    // Keep top items fresh on reload by lightly shuffling items with posters
-    const withPoster = result.filter((r) => r.poster);
-    const withoutPoster = result.filter((r) => !r.poster);
-    for (let i = withPoster.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [withPoster[i], withPoster[j]] = [withPoster[j], withPoster[i]];
-    }
-    const fresh = [...withPoster, ...withoutPoster].map(hideSource);
-    res.json({ country, count: fresh.length, results: fresh });
+    const results = (await browseSources(enabled, page)).map(hideSource);
+    res.json({ page, count: results.length, results });
   } catch (e) {
     res.status(502).json({ error: "Failed to load videos", detail: e.message });
   }
@@ -175,13 +168,13 @@ app.get("/api/videos", async (req, res) => {
 
 app.get("/api/search", async (req, res) => {
   const q = String(req.query.q || "").trim();
-  const country = String(req.query.country || "all").trim().toLowerCase();
+  const page = pageNumber(req.query.page);
   if (!q) return res.status(400).json({ error: "Use /api/search?q=keyword" });
   try {
     const enabled = readData().sources.filter((s) => s.enabled);
-    const result = await searchSources(enabled, q, country);
+    const result = await searchSources(enabled, q, page);
     const results = result.filter((r) => !r.error).map(hideSource);
-    res.json({ query: q, country, count: results.length, results });
+    res.json({ query: q, page, count: results.length, results });
   } catch (e) {
     res.status(502).json({ error: "Search failed", detail: e.message });
   }
@@ -195,10 +188,11 @@ function isAllowedPage(url) {
 }
 
 app.get("/api/play", async (req, res) => {
-  const url = String(req.query.url || "").trim();
+  const url = secrets.reveal(String(req.query.url || "").trim());
   if (!validUrl(url) || !isAllowedPage(url)) return res.status(400).json({ error: "Pass a valid ?url=https://..." });
   try {
-    res.json(await extractPlayable(url));
+    const { url: _page, ...playable } = await extractPlayable(url);
+    res.json(playable);
   } catch (e) {
     res.status(502).json({ error: "Could not extract video", detail: e.message });
   }

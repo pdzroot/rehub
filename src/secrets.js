@@ -19,7 +19,7 @@ function seal(text) {
 
 // Returns "" for a missing key, a wrong key or an altered code.
 function open(code) {
-  const k = key();
+  const k = key() || fallbackKey;
   if (!k || !String(code).startsWith(PREFIX)) return "";
   try {
     const raw = Buffer.from(String(code).slice(PREFIX.length), "base64url");
@@ -31,4 +31,19 @@ function open(code) {
   }
 }
 
-module.exports = { PREFIX, seal, open };
+// Video addresses go to the browser only as codes. The same address always
+// gets the same code, so saved videos and history still match.
+const fallbackKey = crypto.randomBytes(32); // without SOURCES_KEY, codes last until restart
+
+function hide(url) {
+  const k = key() || fallbackKey;
+  const iv = crypto.createHmac("sha256", k).update(url).digest().subarray(0, 12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", k, iv);
+  const body = Buffer.concat([cipher.update(url, "utf8"), cipher.final()]);
+  return PREFIX + Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64url");
+}
+
+// A code back to its address; anything else is returned as it is.
+const reveal = (value) => (String(value).startsWith(PREFIX) ? open(value) : String(value));
+
+module.exports = { PREFIX, seal, open, hide, reveal };

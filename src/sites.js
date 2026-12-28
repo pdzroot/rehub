@@ -10,13 +10,6 @@ const hostIs = (url, domain) => {
   }
 };
 
-// Different listing pages on every load, so the feed keeps changing.
-function randomPages(prefix, from, to, count) {
-  const picked = new Set();
-  while (picked.size < count) picked.add(from + Math.floor(Math.random() * (to - from + 1)));
-  return [...picked].map((n) => prefix + n);
-}
-
 // Anchors pointing at video pages; several anchors (thumb, title) share one video.
 function parseVideoAnchors(html, pageUrl, pathPattern) {
   const $ = cheerio.load(html);
@@ -83,10 +76,11 @@ const xhamsterFiles = (html) =>
 const xhamsterStreams = (html) =>
   [...html.replace(/\\\//g, "/").matchAll(/https:\/\/[^"'\s<>]+?\.m3u8[^"'\s<>]*/g)].map((m) => m[0]).slice(0, 1);
 
-const tube = ({ domain, pattern, pages, search, streams, files, embed }) => ({
+// feed(base, q, page): listing addresses, newest first. q is "" for the latest
+// videos, page starts at 0.
+const tube = ({ domain, pattern, feed, streams, files, embed }) => ({
   domain,
-  list: (base) => pages().map((p) => base + p),
-  search: (base, q) => [base + search(encodeURIComponent(q))],
+  feed: (base, q, page) => [base + feed(encodeURIComponent(q), page)],
   parse: (html, pageUrl) => parseVideoAnchors(html, pageUrl, pattern),
   streams,
   files,
@@ -100,8 +94,7 @@ const SITES = [
   tube({
     domain: "xvideos.com",
     pattern: /^\/video\.?([a-z0-9]+)\//,
-    pages: () => ["/", ...randomPages("/new/", 1, 30, 2)],
-    search: (q) => `/?k=${q}`,
+    feed: (q, page) => (q ? `/?k=${q}&sort=uploaddate&p=${page}` : page ? `/new/${page}` : "/"),
     streams: html5playerStreams,
     files: html5playerFiles,
     embed: (id) => `https://www.xvideos.com/embedframe/${id}`,
@@ -109,8 +102,7 @@ const SITES = [
   tube({
     domain: "xnxx.com",
     pattern: /^\/video-([a-z0-9]+)\//,
-    pages: () => ["/best", ...randomPages("/hits/", 1, 20, 2)],
-    search: (q) => `/search/${q}`,
+    feed: (q, page) => (q ? `/search/month/${q}` : "/todays-selection") + (page ? `/${page}` : ""),
     streams: html5playerStreams,
     files: html5playerFiles,
     embed: (id) => `https://www.xnxx.com/embedframe/${id}`,
@@ -118,28 +110,25 @@ const SITES = [
   tube({
     domain: "xhamster.com",
     pattern: /^\/videos\/.*-(xh[A-Za-z0-9]+|\d+)$/,
-    pages: () => ["/", "/newest", ...randomPages("/newest/", 2, 40, 5)],
-    search: (q) => `/search/${q}`,
+    feed: (q, page) => (q ? `/search/${q}?sort=newest&page=${page + 1}` : `/newest/${page + 1}`),
     streams: xhamsterStreams,
     files: xhamsterFiles,
     embed: (id) => `https://xhamster.com/embed/${id}`,
   }),
   {
     domain: "shorts.xxx",
-    // Its page numbers are ignored and /random/ is cached, so rotate categories.
-    list: (base) => {
-      const tags = ["amateur", "asian", "ass", "babe", "blonde", "brunette", "dance", "latina", "lingerie", "solo"];
-      const picked = tags.sort(() => Math.random() - 0.5).slice(0, 2);
-      return ["/newest/", ...picked.map((t) => `/?search=${t}`), "/random/"].map((p) => base + p);
+    // Search results have only one page.
+    feed: (base, q, page) => {
+      if (q) return page ? [] : [`${base}/?search=${encodeURIComponent(q)}`];
+      return [`${base}/newest/${page ? page + 1 : ""}`];
     },
-    search: (base, q) => [base + `/?search=${encodeURIComponent(q)}`],
     parse: parseInlineVideos,
     streams: postStreams,
     files: postStreams,
   },
   // Text stories / JavaScript-only site: nothing here can be listed as a video.
-  { domain: "desitales2.com", list: () => [], search: () => [], parse: () => [] },
-  { domain: "fikfap.com", list: () => [], search: () => [], parse: () => [] },
+  { domain: "desitales2.com", feed: () => [], parse: () => [] },
+  { domain: "fikfap.com", feed: () => [], parse: () => [] },
 ];
 
 const siteFor = (url) => SITES.find((s) => hostIs(url, s.domain));
