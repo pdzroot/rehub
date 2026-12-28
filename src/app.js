@@ -154,19 +154,22 @@ app.get("/api/download", async (req, res) => {
   }
 });
 
+// A different order every time the first page is asked for, so tapping a
+// category or refreshing changes what is on top.
+function shuffle(items) {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+}
+
 app.get("/api/videos", async (req, res) => {
   const page = pageNumber(req.query.page);
   res.setHeader("Cache-Control", "no-store");
   try {
     const enabled = readData().sources.filter((s) => s.enabled);
     const results = (await browseSources(enabled, page)).map(hideSource);
-    // A different order on every refresh, so the top of Home keeps changing.
-    if (page === 0) {
-      for (let i = results.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [results[i], results[j]] = [results[j], results[i]];
-      }
-    }
+    if (page === 0) shuffle(results);
     res.json({ page, count: results.length, results });
   } catch (e) {
     res.status(502).json({ error: "Failed to load videos", detail: e.message });
@@ -181,6 +184,7 @@ app.get("/api/search", async (req, res) => {
     const enabled = readData().sources.filter((s) => s.enabled);
     const result = await searchSources(enabled, q, page);
     const results = result.filter((r) => !r.error).map(hideSource);
+    if (page === 0) shuffle(results);
     res.json({ query: q, page, count: results.length, results });
   } catch (e) {
     res.status(502).json({ error: "Search failed", detail: e.message });
