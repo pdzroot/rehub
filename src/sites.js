@@ -10,6 +10,15 @@ const hostIs = (url, domain) => {
   }
 };
 
+// Seconds from a listing's "1 h 5 min", "15min" or "34 sec"; 0 when not shown.
+function listedSeconds(text) {
+  const part = (unit) => Number(text.match(new RegExp(`(\\d+)\\s*${unit}\\b`))?.[1] || 0);
+  return part("h") * 3600 + part("min") * 60 + part("sec");
+}
+
+// Anything shorter is a clip or trailer, not the full video.
+const MIN_SECONDS = 180;
+
 // Anchors pointing at video pages; several anchors (thumb, title) share one video.
 function parseVideoAnchors(html, pageUrl, pathPattern) {
   const $ = cheerio.load(html);
@@ -20,6 +29,9 @@ function parseVideoAnchors(html, pageUrl, pathPattern) {
     if (u.hostname !== new URL(pageUrl).hostname || !pathPattern.test(u.pathname)) return;
     const url = u.origin + u.pathname;
     const item = byUrl.get(url) || { url, title: "", poster: "" };
+    const block = $(el).closest(".thumb-block");
+    const seconds = listedSeconds(block.find(".duration").first().text() || block.find(".metadata").first().text());
+    if (seconds && seconds < MIN_SECONDS) item.short = true;
     const img = $(el).find("img").first();
     const src = img.attr("data-src") || img.attr("src") || "";
     if (!item.poster && /^https?:/.test(src) && !/lightbox|blank|\.gif/i.test(src)) item.poster = src;
@@ -27,7 +39,7 @@ function parseVideoAnchors(html, pageUrl, pathPattern) {
     if (title.length > item.title.length) item.title = title.slice(0, 120);
     byUrl.set(url, item);
   });
-  return [...byUrl.values()].filter((v) => v.title && v.poster);
+  return [...byUrl.values()].filter((v) => v.title && v.poster && !v.short);
 }
 
 // shorts.xxx has no video pages: each <video> on a listing is the video itself.
@@ -117,11 +129,8 @@ const SITES = [
   }),
   {
     domain: "shorts.xxx",
-    // Search results have only one page.
-    feed: (base, q, page) => {
-      if (q) return page ? [] : [`${base}/?search=${encodeURIComponent(q)}`];
-      return [`${base}/newest/${page ? page + 1 : ""}`];
-    },
+    // Only short clips, so it is not listed. Saved and shared ones still play.
+    feed: () => [],
     parse: parseInlineVideos,
     streams: postStreams,
     files: postStreams,
