@@ -1,6 +1,10 @@
 const { searchSources, browseSources, resolveFiles, extractPlayable } = require("./source-engine");
 const { hlsToMp4 } = require("./hls");
 const channel = require("./channel");
+const { siteFor } = require("./sites");
+
+// Telegram needs a file, so sites that only offer an embed player are left out.
+const sendable = (items) => items.filter((r) => !siteFor(r.url)?.embedOnly);
 
 const BOT_TOKEN = String(process.env.BOT_TOKEN || "").trim();
 
@@ -181,7 +185,7 @@ async function handleBrowseVideos(chatId, getSourcesFn) {
 
   let results = [];
   try {
-    results = await browseSources(sources);
+    results = sendable(await browseSources(sources));
   } catch (e) {
     await sendText(chatId, `❌ Error loading videos: ${escapeHtml(e.message)}`);
     return;
@@ -208,7 +212,7 @@ async function handleSearchAndSend(chatId, query, getSourcesFn) {
   let valid = [];
   try {
     const results = await searchSources(sources, query);
-    valid = results.filter((r) => !r.error);
+    valid = sendable(results).filter((r) => !r.error);
   } catch (e) {
     await sendText(chatId, `❌ Search error: ${escapeHtml(e.message)}`);
     return;

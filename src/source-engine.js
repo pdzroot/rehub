@@ -228,6 +228,10 @@ async function extractPlayable(url) {
     return { url, title: "", playable: true, sources: [toSource(url)], embeds: [], embedUrl: "" };
   }
   const site = siteFor(url);
+  if (site?.embedOnly) {
+    const embedUrl = site.embed(url);
+    return { url, title: "", playable: Boolean(embedUrl), sources: [], embeds: [], embedUrl };
+  }
   if (site?.streams) {
     const embedUrl = site.embed?.(url) || "";
     // If the page can't be read, the site's official embed player still works.

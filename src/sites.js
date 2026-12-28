@@ -61,6 +61,22 @@ function postStreams(html, pageUrl) {
   return src ? [new URL(src, pageUrl).href] : [];
 }
 
+// Pornhub keeps the video id in the query, and only its official embed player is used.
+function parsePornhub(html, pageUrl) {
+  const $ = cheerio.load(html);
+  const byUrl = new Map();
+  $("li[data-video-vkey]").each((_, el) => {
+    const key = $(el).attr("data-video-vkey");
+    const img = $(el).find("img").first();
+    const title = (img.attr("alt") || "").replace(/\s+/g, " ").trim();
+    const poster = img.attr("data-src") || img.attr("src") || "";
+    if (!/^[a-z0-9]+$/i.test(key) || !title || !/^https?:/.test(poster)) return;
+    const url = new URL(`/view_video.php?viewkey=${key}`, pageUrl).href;
+    byUrl.set(url, { url, title: title.slice(0, 120), poster });
+  });
+  return [...byUrl.values()];
+}
+
 // xvideos and xnxx share the same player script.
 function html5playerStreams(html) {
   return ["HLS", "UrlHigh", "UrlLow"]
@@ -124,6 +140,18 @@ const SITES = [
     files: xhamsterFiles,
     embed: (id) => `https://xhamster.com/embed/${id}`,
   }),
+  {
+    domain: "pornhub.com",
+    // No file links: it plays in the app only, with no download or bot upload.
+    embedOnly: true,
+    list: (base) => ["/video?o=cm", ...randomPages("/video?page=", 2, 30, 2)].map((p) => base + p),
+    search: (base, q) => [`${base}/video/search?search=${q}`],
+    parse: parsePornhub,
+    embed: (url) => {
+      const key = new URL(url).searchParams.get("viewkey") || "";
+      return /^[a-z0-9]+$/i.test(key) ? `https://www.pornhub.com/embed/${key}` : "";
+    },
+  },
   {
     domain: "shorts.xxx",
     // Its page numbers are ignored and /random/ is cached, so rotate categories.
